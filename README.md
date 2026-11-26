@@ -39,6 +39,10 @@ Here, `model` is the installed Ollama model identifier. The sample projects refe
 
 The [full sample catalog](samples/README.md) includes run commands and prerequisites for each example. Check the [OD.AI package guide](src/OD.AI/Package.md) for provider-specific capabilities and the [WPF package guide](src/OD.AI.Wpf/Package.md) for editor integration.
 
+## Developer guide and license
+
+Open the [bilingual HTML developer guide](Docs/DeveloperGuide.html) from a local clone to switch between English and French. OD.AI is free for noncommercial use. Commercial use requires prior written permission from the author. See the [license](LICENSE).
+
 ## Build and test
 
 Use Windows with the .NET 10 SDK to build and test the full solution, which includes WPF projects.

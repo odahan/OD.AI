@@ -76,3 +76,12 @@ Decision: Use the root README.md as the public GitHub overview and move the OD.A
 Reason: Give visitors an introduction to the library and its runnable examples while keeping the project workflow accessible.  
 Source: Owner instruction to rename the existing bootstrap and create a project README for GitHub.  
 Consequences: In OD.AI, references in the S.A.W. executable specification to the project working protocol in README.md resolve to SAW-BOOTSTRAP.md. The public README links to it, and lot artifacts link to it directly. The normative reference and all lot requirements, verdicts, and states retain their existing content.
+
+## D-009 — Prepare the 1.0.0 release
+
+Date: 2026-11-26T23:51:40  
+Decided by: Olivier Dahan  
+Decision: Close LOT-022 on its total convergence and start qualification of OD.AI and OD.AI.Wpf 1.0.0. Include an English-first bilingual developer guide and permit noncommercial use free of charge. Commercial use requires prior written permission from the author.  
+Reason: Establish a public API reference and verify the release packages before distribution.  
+Source: Owner instructions for the 1.0.0 release.  
+Consequences: LOT-023 prepares and qualifies the release. Host eligibility for Sign in with ChatGPT continues to follow D-004 and the applicable provider terms.

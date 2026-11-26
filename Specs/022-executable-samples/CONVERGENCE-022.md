@@ -2,9 +2,9 @@
 
 > Before working on this lot, read the [S.A.W. bootstrap](../../SAW-BOOTSTRAP.md).
 
-Closed at:  
-Closed by:  
-Decision: Acceptance of the expected closure.  
+Closed at: 2026-11-26T23:51:32  
+Closed by: Olivier Dahan  
+Decision: The owner accepted total convergence and authorized closure.  
 Convergence: TOTAL
 
 ## Result obtained
@@ -33,7 +33,7 @@ The example guides constitute a basis for the final documentation. Tests with re
 
 ## Closure decision
 
-Total convergence is available for owner acceptance.
+Olivier Dahan accepted total convergence in the project conversation and authorized closure of LOT-022.
 
 ## Historical convergences
 

@@ -9,7 +9,7 @@ if (args is not [var reference, "--sign-out"])
 
 await using var ai = await OdAi.OpenAsync(new OdAiOptions
 {
-    IsAppOpenSource = true,
+    IsAppOpenSource = false,
     ChatGptAccount = new ChatGptAccountOptions("OD.AI Samples", new WindowsSampleVault("account"))
 });
 Console.WriteLine($"Revocation confirmed: {await ai.SignOutOfChatGptAsync(reference)}");

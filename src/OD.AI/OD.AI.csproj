@@ -1,7 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>OD.AI</PackageId>
-    <Version>0.4.0-preview.13</Version>
+    <Version>1.0.0</Version>
+    <Authors>Olivier Dahan</Authors>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageProjectUrl>https://github.com/odahan/OD.AI</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/odahan/OD.AI</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <Description>Asynchronous provider clients for .NET applications.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageReadmeFile>Package.md</PackageReadmeFile>
@@ -12,5 +17,6 @@
     <PackageReference Include="OpenAI" Version="2.12.0" />
     <InternalsVisibleTo Include="OD.AI.Tests" />
     <None Update="Package.md" Pack="true" PackagePath="\" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

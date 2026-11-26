@@ -750,3 +750,19 @@ References: D-008.
 Documents: README.md, SAW-BOOTSTRAP.md, AGENTS.md, LEDGER.md, and Specs/.  
 Outcome: Applied  
 Summary: Verified local links in the overview, the bootstrap, and the agent instructions. All 84 lot artifacts link directly to the working protocol.
+
+## 2026-11-26T23:51:40 — LOT-022 closure and LOT-023 start
+
+Actor: Codex  
+Operation: Recorded the owner's acceptance of total convergence, closed LOT-022, and started release qualification.  
+References: LOT-022, LOT-023, D-009.  
+Outcome: Applied  
+Summary: The two LOT-022 gates remain PASS on the identified catalog. The owner authorized preparation and qualification of 1.0.0.
+
+## 2026-11-26T23:57:19 — 1.0.0 candidate qualified
+
+Actor: Codex  
+Operation: Built and verified the first stable-version candidate and the bilingual developer guide.  
+References: LOT-023, G-023-001, G-023-002.  
+Outcome: Applied  
+Summary: Release build, 224 tests, 17 sample checks, isolated package consumers, guide checks, and NuGet.org dependency checks passed. Owner acceptance remains pending.

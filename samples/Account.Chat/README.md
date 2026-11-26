@@ -10,11 +10,11 @@ dotnet run --project samples/Account.Chat -- "<account-reference>" "<model>"
 
 ## Prerequisites
 
-Windows and the sample's DPAPI-protected per-user account vault. Complete [Account.SignIn](../Account.SignIn/README.md) first with the same account reference. Select an available ID using [Account.Catalogue](../Account.Catalogue/README.md).
+Windows and a DPAPI-protected per-user vault. This project is an integration template. The license of OD.AI does not make this sample an eligible open-source host. To test a live account flow, adapt the source in your own eligible application and configure its own registration and account vault.
 
 ## Expected result
 
-One text response under the selected account.
+The package refuses account-mode operations in this sample. In an independently eligible and configured host, the operation runs under that host registration.
 
 ## Source
 

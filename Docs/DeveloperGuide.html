@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>OD.AI 1.0.0 Developer Guide</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.65 system-ui, sans-serif; background: #101318; color: #eef1f6; }
+    body { margin: 0 auto; max-width: 72rem; padding: 2rem clamp(1rem, 4vw, 3rem); }
+    header { border-bottom: 1px solid #3c485c; padding-bottom: 1.5rem; }
+    h1 { font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1.15; margin: 0.7rem 0; }
+    h2 { font-size: 1.65rem; line-height: 1.25; }
+    h3 { font-size: 1rem; }
+    a { color: #a5ceff; text-underline-offset: 0.2em; }
+    button { padding: 0.35rem 0.7rem; margin-right: 0.35rem; border: 1px solid #627799; border-radius: 0.35rem; background: #182230; color: inherit; cursor: pointer; }
+    button[aria-pressed="true"] { background: #a5ceff; color: #101318; }
+    :focus-visible { outline: 2px solid #ffcf86; outline-offset: 3px; }
+    nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.4rem 1rem; margin: 1.5rem 0; }
+    section { padding: 1rem 0; border-top: 1px solid #3c485c; }
+    pre { padding: 1rem; overflow: auto; background: #181f2a; border: 1px solid #3c485c; border-radius: 0.5rem; tab-size: 4; }
+    ul { padding-left: 1.5rem; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><button type="button" lang="en" data-choice="en" aria-pressed="true">English</button>
+    <button type="button" lang="fr" data-choice="fr" aria-pressed="false">Français</button></div>
+    <h1>OD.AI 1.0.0 — <span data-lang="en">Developer Guide</span><span data-lang="fr" hidden>Guide développeur</span></h1>
+    <p><span data-lang="en">Use OD.AI in .NET 10 applications with local or hosted AI providers. The C# signatures and snippets are shared across both languages.</span><span data-lang="fr" hidden>Intégrez OD.AI à vos applications .NET 10 avec des fournisseurs locaux ou distants. Les signatures et extraits C# sont communs aux deux langues.</span></p>
+    <p><a href="../samples/README.md"><span data-lang="en">Full sample catalog</span><span data-lang="fr" hidden>Catalogue complet des exemples</span></a> · <a href="../LICENSE"><span data-lang="en">License</span><span data-lang="fr" hidden>Licence</span></a></p>
+  </header>
+  <nav aria-label="Contents"><a href="#start"><span data-lang="en">Installation and first chat</span><span data-lang="fr" hidden>Installation et premier échange</span></a>
+<a href="#configuration"><span data-lang="en">Targets, profiles, and diagnostics</span><span data-lang="fr" hidden>Cibles, profils et diagnostics</span></a>
+<a href="#providers"><span data-lang="en">Remote providers and credentials</span><span data-lang="fr" hidden>Fournisseurs distants et identifiants</span></a>
+<a href="#advanced"><span data-lang="en">Structured output, media, and tools</span><span data-lang="fr" hidden>Sorties structurées, médias et outils</span></a>
+<a href="#embeddings"><span data-lang="en">Embeddings, decisions, and reranking</span><span data-lang="fr" hidden>Embeddings, décisions et reclassement</span></a>
+<a href="#media"><span data-lang="en">Speech and image generation</span><span data-lang="fr" hidden>Audio et génération d’images</span></a>
+<a href="#engines"><span data-lang="en">Local model administration</span><span data-lang="fr" hidden>Administration des modèles locaux</span></a>
+<a href="#desktop"><span data-lang="en">WPF profile editor</span><span data-lang="fr" hidden>Éditeur de profils WPF</span></a></nav>
+  <main><section id="start"><h2><span data-lang="en">Installation and first chat</span><span data-lang="fr" hidden>Installation et premier échange</span></h2><p><span data-lang="en">The core package targets .NET 10. For the local example, start Ollama and select an installed model. The client returned by OD.AI implements Microsoft.Extensions.AI.IChatClient.</span><span data-lang="fr" hidden>Le paquet principal cible .NET 10. Pour l’exemple local, démarrez Ollama et choisissez un modèle installé. Le client renvoyé par OD.AI implémente Microsoft.Extensions.AI.IChatClient.</span></p>
+    <pre><code>dotnet add package OD.AI --version 1.0.0</code></pre>
+    <pre><code>using Microsoft.Extensions.AI;
+using OD.AI;
+
+using IChatClient client = await OdAi.CreateChatClientAsync(new ChatTarget(ChatProvider.Ollama, model), cancellationToken);
+ChatResponse response = await client.GetResponseAsync(text, cancellationToken: cancellationToken);</code></pre>
+    <h3><span data-lang="en">Complete examples</span><span data-lang="fr" hidden>Exemples complets</span></h3>
+    <ul><li><a href="../samples/Chat.Basic/README.md">Chat.Basic</a></li>
+      <li><a href="../samples/Chat.Streaming/README.md">Chat.Streaming</a></li>
+      <li><a href="../samples/Chat.Cancellation/README.md">Chat.Cancellation</a></li></ul>
+  </section>
+<section id="configuration"><h2><span data-lang="en">Targets, profiles, and diagnostics</span><span data-lang="fr" hidden>Cibles, profils et diagnostics</span></h2><p><span data-lang="en">A target identifies the provider, destination, and model. Use a context to hold aliases, configure diagnostics, or supply a profile store. Keep an acquired client alive until its calls finish.</span><span data-lang="fr" hidden>Une cible identifie le fournisseur, la destination et le modèle. Utilisez un contexte pour gérer les alias, configurer les diagnostics ou fournir un stockage de profils. Conservez le client jusqu’à la fin de ses appels.</span></p>
+    <pre><code>await using var ai = await OdAi.OpenAsync(new OdAiOptions
+{
+    EventSink = (item, _) =&gt;
+    {
+        Console.WriteLine($"{item.OperationId} {item.Operation} {item.Stage}");
+        return ValueTask.CompletedTask;
+    }
+}, cancellationToken);
+
+var target = new ChatTarget(ChatProvider.Ollama, model)
+{
+    RequestTimeout = TimeSpan.FromSeconds(30),
+    Defaults = new ChatOptions { Temperature = 0.2f, MaxOutputTokens = 300 }
+};
+
+await ai.SetMemoryProfileAsync("summary", target, cancellationToken);
+using IChatClient client = await ai.CreateChatClientAsync("summary", cancellationToken);
+await foreach (var update in client.GetStreamingResponseAsync(text, cancellationToken: cancellationToken))
+{
+    Console.Write(update.Text);
+}</code></pre>
+    <h3><span data-lang="en">Complete examples</span><span data-lang="fr" hidden>Exemples complets</span></h3>
+    <ul><li><a href="../samples/Profiles.Memory/README.md">Profiles.Memory</a></li>
+      <li><a href="../samples/Profiles.Save/README.md">Profiles.Save</a></li>
+      <li><a href="../samples/Profiles.Load/README.md">Profiles.Load</a></li>
+      <li><a href="../samples/Chat.Diagnostics/README.md">Chat.Diagnostics</a></li>
+      <li><a href="../samples/Chat.SessionStatistics/README.md">Chat.SessionStatistics</a></li></ul>
+  </section>
+<section id="providers"><h2><span data-lang="en">Remote providers and credentials</span><span data-lang="fr" hidden>Fournisseurs distants et identifiants</span></h2><p><span data-lang="en">The application resolves an opaque credential reference. Select an official or compatible endpoint explicitly. Use the account example only if the host independently meets the provider’s eligibility requirements.</span><span data-lang="fr" hidden>L’application résout une référence d’identifiant opaque. Sélectionnez explicitement un endpoint officiel ou compatible. Utilisez l’exemple d’authentification par compte uniquement si l’application hôte remplit les conditions d’admissibilité du fournisseur.</span></p>
+    <pre><code>await using var ai = await OdAi.OpenAsync(new OdAiOptions
+{
+    CredentialResolver = (reference, _) =&gt;
+    {
+        string? key = reference == "openai-api"
+            ? Environment.GetEnvironmentVariable("OPENAI_API_KEY")
+            : null;
+
+        return ValueTask.FromResult&lt;OdAiCredential?&gt;(key is null
+            ? null
+            : new OdAiCredential(OdAiCredentialKind.ApiKey, key));
+    }
+}, cancellationToken);
+
+var target = new ChatTarget(ChatProvider.OpenAi, configuredModel)
+{
+    Authentication = ChatAuthentication.ApiKey,
+    CredentialReference = "openai-api"
+};
+
+using IChatClient client = await ai.CreateChatClientAsync(target, cancellationToken);
+ChatResponse answer = await client.GetResponseAsync(text, cancellationToken: cancellationToken);</code></pre>
+    <h3><span data-lang="en">Complete examples</span><span data-lang="fr" hidden>Exemples complets</span></h3>
+    <ul><li><a href="../samples/Chat.OpenAi/README.md">Chat.OpenAi</a></li>
+      <li><a href="../samples/Chat.Compatible/README.md">Chat.Compatible</a></li>
+      <li><a href="../samples/Chat.Claude/README.md">Chat.Claude</a></li>
+      <li><a href="../samples/Account.SignIn/README.md">Account.SignIn</a></li></ul>
+  </section>
+<section id="advanced"><h2><span data-lang="en">Structured output, media, and tools</span><span data-lang="fr" hidden>Sorties structurées, médias et outils</span></h2><p><span data-lang="en">Check the selected target’s capabilities before using schemas, images, PDFs, or tools. The application controls tool execution and sends back the result.</span><span data-lang="fr" hidden>Vérifiez les capacités de la cible avant d’utiliser un schéma, une image, un PDF ou un outil. L’application décide de l’exécution de l’outil et renvoie son résultat.</span></p>
+    <pre><code>using System.Text.Json;
+using Microsoft.Extensions.AI;
+using OD.AI;
+
+await using var ai = await OdAi.OpenAsync(new OdAiOptions
+{
+    CredentialResolver = hostCredentialResolver
+}, cancellationToken);
+var target = new ChatTarget(ChatProvider.OpenAi, "gpt-5.4-mini-2026-03-17")
+{
+    Authentication = ChatAuthentication.ApiKey,
+    CredentialReference = "openai-api"
+};
+using IChatClient chat = await ai.CreateChatClientAsync(target, cancellationToken);
+
+using var schema = JsonDocument.Parse("""
+    {
+      "type": "object",
+      "properties": { "summary": { "type": "string" } },
+      "required": ["summary"],
+      "additionalProperties": false
+    }
+    """);
+ChatMessage[] messages =
+[
+    new(ChatRole.User,
+    [
+        new TextContent("Summarize the attached image and report."),
+        new DataContent(await File.ReadAllBytesAsync(imagePath, cancellationToken), "image/png"),
+        new DataContent(await File.ReadAllBytesAsync(pdfPath, cancellationToken), "application/pdf")
+        {
+            Name = "report.pdf"
+        }
+    ])
+];
+ChatResponse answer = await chat.GetResponseAsync(messages, new ChatOptions
+{
+    ResponseFormat = ChatResponseFormat.ForJsonSchema(schema.RootElement, "summary")
+}, cancellationToken);</code></pre>
+    <h3><span data-lang="en">Complete examples</span><span data-lang="fr" hidden>Exemples complets</span></h3>
+    <ul><li><a href="../samples/Chat.StructuredOutput/README.md">Chat.StructuredOutput</a></li>
+      <li><a href="../samples/Chat.ImageInput/README.md">Chat.ImageInput</a></li>
+      <li><a href="../samples/Chat.PdfInput/README.md">Chat.PdfInput</a></li>
+      <li><a href="../samples/Chat.ToolCall/README.md">Chat.ToolCall</a></li>
+      <li><a href="../samples/Chat.ToolResult/README.md">Chat.ToolResult</a></li>
+      <li><a href="../samples/Integration.Agent/README.md">Integration.Agent</a></li></ul>
+  </section>
+<section id="embeddings"><h2><span data-lang="en">Embeddings, decisions, and reranking</span><span data-lang="fr" hidden>Embeddings, décisions et reclassement</span></h2><p><span data-lang="en">Embedding dimensions depend on the model. Use the dedicated decision and reranking clients for those operations.</span><span data-lang="fr" hidden>La dimension des embeddings dépend du modèle. Utilisez les clients dédiés aux décisions et au reclassement pour ces opérations.</span></p>
+    <pre><code>using Microsoft.Extensions.AI;
+using OD.AI;
+
+var target = new EmbeddingTarget(ChatProvider.Ollama, configuredEmbeddingModel);
+using IEmbeddingGenerator&lt;string, Embedding&lt;float&gt;&gt; generator =
+    await OdAi.CreateEmbeddingGeneratorAsync(target, cancellationToken);
+GeneratedEmbeddings&lt;Embedding&lt;float&gt;&gt; batch =
+    await generator.GenerateAsync(texts, cancellationToken: cancellationToken);</code></pre>
+    <pre><code>var target = new ChatTarget(ChatProvider.Ollama, "nimble");
+await using DecisionClient client = await OdAi.CreateDecisionClientAsync(target, cancellationToken);
+
+const string ticket = "I was charged twice. Please refund the extra payment.";
+ChoiceDecision choice = await client.ChooseAsync(ticket, "Which team should handle this?",
+    new Dictionary&lt;string, string&gt; { ["billing"] = "Payments", ["technical"] = "Software" }, cancellationToken);
+BinaryDecision refund = await client.AskBinaryAsync(ticket, "Is a refund requested?", cancellationToken);
+ScoreDecision urgency = await client.ScoreAsync(ticket, "How urgent is this?",
+    ["Routine", "Soon", "Immediate"], cancellationToken);</code></pre>
+    <pre><code>await using var ai = await OdAi.OpenAsync(new OdAiOptions
+{
+    CredentialResolver = hostCredentialResolver
+}, cancellationToken);
+
+var target = new ChatTarget(ChatProvider.Cohere, "rerank-v5.0-fast")
+{
+    Authentication = ChatAuthentication.ApiKey,
+    CredentialReference = "cohere-api"
+};
+
+await using RerankClient client = await ai.CreateRerankClientAsync(target, cancellationToken);
+IReadOnlyList&lt;RerankedDocument&gt; ranked = await client.RerankAsync(
+    "How do I get a duplicate payment refunded?",
+    [
+        new("invoice", "Information about your invoice."),
+        new("password", "Reset your password."),
+        new("refund", "Request a refund for a duplicate payment.")
+    ],
+    limit: 2, cancellationToken: cancellationToken);</code></pre>
+    <h3><span data-lang="en">Complete examples</span><span data-lang="fr" hidden>Exemples complets</span></h3>
+    <ul><li><a href="../samples/Embeddings.Generate/README.md">Embeddings.Generate</a></li>
+      <li><a href="../samples/Decision.Choose/README.md">Decision.Choose</a></li>
+      <li><a href="../samples/Decision.Binary/README.md">Decision.Binary</a></li>
+      <li><a href="../samples/Decision.Score/README.md">Decision.Score</a></li>
+      <li><a href="../samples/Rerank.Documents/README.md">Rerank.Documents</a></li></ul>
+  </section>
+<section id="media"><h2><span data-lang="en">Speech and image generation</span><span data-lang="fr" hidden>Audio et génération d’images</span></h2><p><span data-lang="en">Use the dedicated clients for transcription, speech synthesis, and image generation. Check the provider’s supported formats and voices.</span><span data-lang="fr" hidden>Utilisez les clients dédiés à la transcription, à la synthèse vocale et à la génération d’images. Vérifiez les formats et les voix pris en charge par le fournisseur.</span></p>
+    <pre><code>await using var ai = await OdAi.OpenAsync(new OdAiOptions
+{
+    CredentialResolver = hostCredentialResolver
+}, cancellationToken);
+
+var transcriptionTarget = new ChatTarget(ChatProvider.ElevenLabs, "scribe_v3")
+{
+    Authentication = ChatAuthentication.ApiKey,
+    CredentialReference = "elevenlabs-api"
+};
+var synthesisTarget = transcriptionTarget with { Model = "eleven_multilingual_v2" };
+
+await using var transcriber = await ai.CreateSpeechTranscriberAsync(transcriptionTarget, cancellationToken);
+await using Stream recording = File.OpenRead(recordingPath);
+SpeechTranscript transcript = await transcriber.TranscribeAsync(recording, "fr", cancellationToken);
+
+await using var synthesizer = await ai.CreateSpeechSynthesizerAsync(synthesisTarget, cancellationToken);
+SynthesizedSpeech speech = await synthesizer.SynthesizeAsync(textToSpeak, configuredVoiceId, cancellationToken);
+await File.WriteAllBytesAsync(outputPath, speech.Audio, cancellationToken);</code></pre>
+    <pre><code>await using var ai = await OdAi.OpenAsync(new OdAiOptions
+{
+    CredentialResolver = hostCredentialResolver
+}, cancellationToken);
+
+var target = new ChatTarget(ChatProvider.OpenAi, "gpt-image-2.6-flare")
+{
+    Authentication = ChatAuthentication.ApiKey,
+    CredentialReference = "openai-api",
+    RequestTimeout = TimeSpan.FromMinutes(3)
+};
+
+await using var generator = await ai.CreateImageGenerationClientAsync(target, cancellationToken);
+GeneratedImage image = await generator.GenerateAsync(
+    "A lighthouse on a rocky coast at dawn",
+    ImageGenerationSize.Landscape,
+    ImageOutputFormat.Png,
+    cancellationToken);
+await File.WriteAllBytesAsync(outputPath, image.Bytes, cancellationToken);</code></pre>
+    <h3><span data-lang="en">Complete examples</span><span data-lang="fr" hidden>Exemples complets</span></h3>
+    <ul><li><a href="../samples/Speech.Transcribe/README.md">Speech.Transcribe</a></li>
+      <li><a href="../samples/Speech.Synthesize/README.md">Speech.Synthesize</a></li>
+      <li><a href="../samples/Images.Generate/README.md">Images.Generate</a></li></ul>
+  </section>
+<section id="engines"><h2><span data-lang="en">Local model administration</span><span data-lang="fr" hidden>Administration des modèles locaux</span></h2><p><span data-lang="en">Inventory and model loading are separate from inference. Review the destination and explicitly authorize administrative changes.</span><span data-lang="fr" hidden>L’inventaire et le chargement des modèles sont des opérations distinctes de l’inférence. Vérifiez la destination et autorisez explicitement les changements administratifs.</span></p>
+    <pre><code>var target = new ChatTarget(ChatProvider.Ollama, "fixture-model:latest")
+{
+    Endpoint = new Uri("http://127.0.0.1:11434/"),
+    RequestTimeout = TimeSpan.FromMinutes(10)
+};
+
+await using var admin = await ai.CreateOllamaModelAdministratorAsync(
+    target, authorizeModelChange, cancellationToken);
+OllamaModelInspection inspection = await admin.InspectAsync(cancellationToken);
+OllamaAdministrationCapabilities capabilities = admin.Capabilities;</code></pre>
+    <pre><code>await using var ai = await OdAi.OpenAsync(cancellationToken: cancellationToken);
+await using var administrator = await ai.CreateLmStudioModelAdministratorAsync(
+    new Uri("http://127.0.0.1:1234/api/v1/"),
+    cancellationToken: cancellationToken);
+
+LmStudioModelInventory inventory = await administrator.GetInventoryAsync(cancellationToken);
+foreach (LmStudioInstalledModel model in inventory.Models)
+    Console.WriteLine($"{model.Key}: {model.LoadedInstances.Count} resident instance(s)");</code></pre>
+    <h3><span data-lang="en">Complete examples</span><span data-lang="fr" hidden>Exemples complets</span></h3>
+    <ul><li><a href="../samples/Ollama.Inventory/README.md">Ollama.Inventory</a></li>
+      <li><a href="../samples/Ollama.Pull/README.md">Ollama.Pull</a></li>
+      <li><a href="../samples/Ollama.Load/README.md">Ollama.Load</a></li>
+      <li><a href="../samples/LmStudio.Inventory/README.md">LmStudio.Inventory</a></li>
+      <li><a href="../samples/LmStudio.Download/README.md">LmStudio.Download</a></li>
+      <li><a href="../samples/LmStudio.Load/README.md">LmStudio.Load</a></li></ul>
+  </section>
+<section id="desktop"><h2><span data-lang="en">WPF profile editor</span><span data-lang="fr" hidden>Éditeur de profils WPF</span></h2><p><span data-lang="en">Add OD.AI.Wpf to a Windows WPF application. Open the editor on the application’s dispatcher and keep the OD.AI context alive until the window closes.</span><span data-lang="fr" hidden>Ajoutez OD.AI.Wpf à une application WPF sous Windows. Ouvrez l’éditeur sur le dispatcher de l’application et conservez le contexte OD.AI jusqu’à la fermeture de la fenêtre.</span></p>
+    <pre><code>using OD.AI;
+using OD.AI.Wpf;
+
+await using var context = await OdAi.OpenAsync(new OdAiOptions
+{
+    ProfileStore = new JsonChatProfileStore(profileFile),
+    CredentialResolver = ResolveHostCredentialAsync
+});
+
+var editor = new ChatProfileEditorViewModel(context, [ChatProvider.Ollama, ChatProvider.OpenAi]);
+ChatProfileEditorWindow.ShowEditor(owner, editor, ProfileEditorTheme.Dark);</code></pre>
+    <h3><span data-lang="en">Complete examples</span><span data-lang="fr" hidden>Exemples complets</span></h3>
+    <ul><li><a href="../samples/Wpf.OpenEditor/README.md">Wpf.OpenEditor</a></li>
+      <li><a href="../samples/Wpf.TestConnection/README.md">Wpf.TestConnection</a></li>
+      <li><a href="../samples/Wpf.DiscoverModels/README.md">Wpf.DiscoverModels</a></li>
+      <li><a href="../samples/Wpf.SaveProfile/README.md">Wpf.SaveProfile</a></li></ul>
+  </section></main>
+  <script>
+    const choices = document.querySelectorAll('[data-choice]');
+    for (const button of choices) {
+      button.addEventListener('click', () => {
+        const language = button.dataset.choice;
+        document.documentElement.lang = language;
+        document.title = language === 'fr' ? 'OD.AI 1.0.0 — Guide développeur' : 'OD.AI 1.0.0 Developer Guide';
+        document.querySelector('nav').setAttribute('aria-label', language === 'fr' ? 'Sommaire' : 'Contents');
+        for (const item of document.querySelectorAll('[data-lang]')) {
+          item.hidden = item.dataset.lang !== language;
+        }
+        for (const choice of choices) {
+          choice.setAttribute('aria-pressed', String(choice === button));
+        }
+      });
+    }
+  </script>
+</body>
+</html>

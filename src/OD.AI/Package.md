@@ -1,4 +1,4 @@
-# OD.AI preview — Ollama and OpenAI chat
+# OD.AI
 
 OD.AI targets .NET 10 and returns Microsoft.Extensions.AI clients. The package has no dependency on WPF or Microsoft Agent Framework. The package was built with SDK 10.0.204 using C# 14.
 
@@ -138,7 +138,9 @@ For an authenticated compatible service, set `Authentication = ChatAuthenticatio
 
 ## Sign in with ChatGPT
 
-An eligible open-source application declares `IsAppOpenSource = true` and explicitly supplies its stable product name and protected, per-user `IChatGptAccountVault`. Implement `AcquireLeaseAsync` to coordinate all vault instances and processes sharing a record. The library holds the lease across each credential read, renewal and write. Implement atomic writes and keep records isolated by application name and account reference. A null account reference identifies the installation's host identity. The account-vault interface from preview.1 requires this additional method in preview.2.
+Use this integration only in a host application that independently satisfies the provider's open-source and registration requirements. OD.AI's noncommercial license does not qualify the bundled samples as an eligible host.
+
+An eligible open-source application declares `IsAppOpenSource = true` and explicitly supplies its stable product name and protected, per-user `IChatGptAccountVault`. Implement `AcquireLeaseAsync` to coordinate all vault instances and processes sharing a record. The library holds the lease across each credential read, renewal and write. Implement atomic writes and keep records isolated by application name and account reference. A null account reference identifies the installation's host identity.
 
 ```csharp
 await using var ai = await OdAi.OpenAsync(new OdAiOptions
@@ -216,7 +218,7 @@ For TypeSafe, acquire through an `OdAiContext` with a host API-key resolver. Sel
 
 The context accepts a target, a memory alias through `CreateDecisionClientAsync`, or a persistent alias through `CreateDecisionClientFromStoreAsync`. Acquisition does no network I/O. `GetDecisionCapabilityAsync` reports the documented TypeSafe route and reports Ollama model and server support as unknown until established independently. An unsupported route can return `CapabilityUnsupported` at runtime.
 
-Each call submits one text question. Choice uses 2–26 options on Ollama and 1–255 on TypeSafe. Scoring uses 2–10 ordered levels on Ollama and 1–10 on TypeSafe. The score is fractional on a zero-based scale. The binary result gives the probability of true and leaves the decision threshold to the host. Confidence and probabilities follow the provider's contract. The adapter surfaces invalid responses, operational errors and cancellation and makes no fallback requests. The caller owns the client and uses `await using` for cleanup. The preview was verified against synthetic responses. Live access and installed model versions depend on the deployment.
+Each call submits one text question. Choice uses 2–26 options on Ollama and 1–255 on TypeSafe. Scoring uses 2–10 ordered levels on Ollama and 1–10 on TypeSafe. The score is fractional on a zero-based scale. The binary result gives the probability of true and leaves the decision threshold to the host. Confidence and probabilities follow the provider's contract. The adapter surfaces invalid responses, operational errors and cancellation and makes no fallback requests. The caller owns the client and uses `await using` for cleanup. The adapter was verified against synthetic responses. Live access and installed model versions depend on the deployment.
 
 ## Document reranking
 
@@ -247,7 +249,7 @@ The client uses Cohere's official `POST https://api.cohere.com/v2/rerank` route.
 
 Each candidate has a unique, case-sensitive ID. OD.AI sends the texts in input order and maps Cohere's returned indices back to the IDs. The result preserves the returned order and scores. A positive limit caps the results at the number of candidates. Omitting the limit requests every candidate. An empty list returns locally. Invalid inputs or provider indices and scores produce classified errors. The caller can cancel an active request and uses `await using` to release the client.
 
-Cohere recommends at most 1,000 documents per request for performance and can truncate long texts. Score interpretation belongs to the selected model. This preview was qualified with synthetic Cohere responses. Access to the selected model depends on the host's deployment. [Cohere Rerank v2](https://docs.cohere.com/v2/reference/rerank).
+Cohere recommends at most 1,000 documents per request for performance and can truncate long texts. Score interpretation belongs to the selected model. The adapter was qualified with synthetic Cohere responses. Access to the selected model depends on the host's deployment. [Cohere Rerank v2](https://docs.cohere.com/v2/reference/rerank).
 
 ## Speech transcription and synthesis
 
@@ -277,7 +279,7 @@ The same acquisition methods accept a memory alias. Use `CreateSpeechTranscriber
 
 Transcription accepts a complete RIFF/WAVE recording and reads from the current position, including for a non-seekable stream. The caller owns the stream throughout and disposes it. OD.AI checks the WAV header and leaves audio decoding to the service. The language hint accepts two- or three-letter ISO 639 codes. Passing null lets the provider detect the language. The adapter returns the transcript and any language reported by the provider. [ElevenLabs transcription](https://elevenlabs.io/docs/api-reference/speech-to-text/convert).
 
-Synthesis takes an explicit voice ID available to the host account and returns buffered MP3 bytes in `mp3_44100_128` format. The qualified model determines the language from the text. The result bytes remain usable after the client is disposed. Both clients use the target deadline through response reads, surface cancellation and provider errors, and release their transports through `await using`. The preview was qualified with generated audio and simulated responses. [ElevenLabs synthesis](https://elevenlabs.io/docs/api-reference/text-to-speech/convert).
+Synthesis takes an explicit voice ID available to the host account and returns buffered MP3 bytes in `mp3_44100_128` format. The qualified model determines the language from the text. The result bytes remain usable after the client is disposed. Both clients use the target deadline through response reads, surface cancellation and provider errors, and release their transports through `await using`. The speech adapters were qualified with generated audio and simulated responses. [ElevenLabs synthesis](https://elevenlabs.io/docs/api-reference/text-to-speech/convert).
 
 ## Image generation
 
@@ -305,7 +307,7 @@ await File.WriteAllBytesAsync(outputPath, image.Bytes, cancellationToken);
 
 The adapter uses `POST https://api.openai.com/v1/images/generations` with the explicitly selected `gpt-image-2.6-flare` model. You can acquire the client using a target, a memory alias, or `CreateImageGenerationClientFromStoreAsync` for a persistent alias. Acquisition does no network I/O. The host resolves the API key when sending. `GetImageGenerationCapabilityAsync` reports the adapter's support for the target. Access to the model depends on the API account. [OpenAI Images API](https://developers.openai.com/api/reference/resources/images/methods/generate).
 
-Each request generates one image. Choose square (1024 × 1024), portrait (1024 × 1536), or landscape (1536 × 1024) and PNG, JPEG, or WebP. The defaults are square and PNG. The client rejects blank prompts, prompts longer than 32,000 UTF-16 code units, and out-of-range option values before sending. The preview uses fixed dimensions and buffered raster results.
+Each request generates one image. Choose square (1024 × 1024), portrait (1024 × 1536), or landscape (1536 × 1024) and PNG, JPEG, or WebP. The defaults are square and PNG. The client rejects blank prompts, prompts longer than 32,000 UTF-16 code units, and out-of-range option values before sending. The image API uses fixed dimensions and buffered raster results.
 
 The client expects one base64 image. It checks the returned format and size metadata when present and checks the encoded file signature. The host decodes the pixels with its chosen image library. The result exposes the encoded bytes and their media type. The bytes remain usable after client disposal.
 

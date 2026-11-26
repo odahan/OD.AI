@@ -159,4 +159,4 @@ Run [Verify.ps1](Verify.ps1) from the repository root to check the catalogue, bu
 pwsh -File samples/Verify.ps1
 ```
 
-The ChatGPT account and profile-key samples share a [Windows DPAPI vault](./_Shared/WindowsSampleVault.cs). Signed-in account examples share the sample application identity and select a record by the supplied account reference. Use the account status example to inspect that reference. A sample host's registration and stored credentials are local to that Windows user. The WPF projects share only [dispatcher and window setup](./_Shared/WpfSampleHost.cs).
+The ChatGPT account and profile-key samples use a [Windows DPAPI vault](./_Shared/WindowsSampleVault.cs). The account samples are integration templates with live account mode disabled. An eligible host supplies its own registration and uses the account reference to select a locally stored record. The WPF projects share [dispatcher and window setup](./_Shared/WpfSampleHost.cs).
