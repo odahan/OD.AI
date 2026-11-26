@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OD.AI/OD.AI.csproj" />
+    <PackageReference Include="Microsoft.Agents.AI" Version="1.22.0" />
+  </ItemGroup>
+</Project>

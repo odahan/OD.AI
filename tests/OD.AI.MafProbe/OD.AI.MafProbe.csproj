@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OD.AI.Tests/OD.AI.Tests.csproj" />
+    <ProjectReference Include="../OD.AI.Wpf.Tests/OD.AI.Wpf.Tests.csproj" />
+  </ItemGroup>
+</Project>

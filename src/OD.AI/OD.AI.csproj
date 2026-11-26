@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>OD.AI</PackageId>
+    <Version>0.4.0-preview.13</Version>
+    <Description>Asynchronous provider clients for .NET applications.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>Package.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.8.3" />
+    <PackageReference Include="OllamaSharp" Version="5.4.30" ExcludeAssets="analyzers" />
+    <PackageReference Include="OpenAI" Version="2.12.0" />
+    <InternalsVisibleTo Include="OD.AI.Tests" />
+    <None Update="Package.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

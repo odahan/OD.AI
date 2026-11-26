@@ -1,0 +1,8 @@
+<Project>
+  <Target Name="RemoveUnusedOllamaGenerator" AfterTargets="ResolveLockFileAnalyzers">
+    <!-- The adapter uses OllamaSharp protocol types and runtime serialization. -->
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer->WithMetadataValue('Filename', 'OllamaSharp.SourceGenerators'))" />
+    </ItemGroup>
+  </Target>
+</Project>

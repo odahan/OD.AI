@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OD.AI.Wpf/OD.AI.Wpf.csproj" />
+    <Compile Include="../_Shared/WpfSampleHost.cs" Link="WpfSampleHost.cs" />
+  </ItemGroup>
+</Project>

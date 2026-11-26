@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PackageId>OD.AI.Wpf</PackageId>
+    <Version>0.4.0-preview.13</Version>
+    <Description>Optional WPF profile editor for OD.AI.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>Package.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OD.AI/OD.AI.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <None Update="Package.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>
+
