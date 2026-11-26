@@ -766,3 +766,11 @@ Operation: Built and verified the first stable-version candidate and the bilingu
 References: LOT-023, G-023-001, G-023-002.  
 Outcome: Applied  
 Summary: Release build, 224 tests, 17 sample checks, isolated package consumers, guide checks, and NuGet.org dependency checks passed. Owner acceptance remains pending.
+
+## 2026-11-26T23:58:55 — 1.0.0 Git publication authorized
+
+Actor: Codex  
+Operation: Recorded the owner instruction to commit, tag V100, and push the qualified 1.0.0 candidate to GitHub.  
+References: LOT-023, candidate commit 661c1e9.  
+Outcome: Applied  
+Summary: The instruction authorizes Git publication of the candidate. NuGet.org distribution and verification remain pending.
