@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>OD.AI 1.0.0 Developer Guide</title>
+  <title>OD.AI 1.0.1 Developer Guide</title>
   <style>
     :root { color-scheme: dark; font: 16px/1.65 system-ui, sans-serif; background: #101318; color: #eef1f6; }
     body { margin: 0 auto; max-width: 72rem; padding: 2rem clamp(1rem, 4vw, 3rem); }
@@ -27,7 +27,7 @@
   <header>
     <div><button type="button" lang="en" data-choice="en" aria-pressed="true">English</button>
     <button type="button" lang="fr" data-choice="fr" aria-pressed="false">Français</button></div>
-    <h1>OD.AI 1.0.0 — <span data-lang="en">Developer Guide</span><span data-lang="fr" hidden>Guide développeur</span></h1>
+    <h1>OD.AI 1.0.1 — <span data-lang="en">Developer Guide</span><span data-lang="fr" hidden>Guide développeur</span></h1>
     <p><span data-lang="en">Use OD.AI in .NET 10 applications with local or hosted AI providers. The C# signatures and snippets are shared across both languages.</span><span data-lang="fr" hidden>Intégrez OD.AI à vos applications .NET 10 avec des fournisseurs locaux ou distants. Les signatures et extraits C# sont communs aux deux langues.</span></p>
     <p><a href="../samples/README.md"><span data-lang="en">Full sample catalog</span><span data-lang="fr" hidden>Catalogue complet des exemples</span></a> · <a href="../LICENSE"><span data-lang="en">License</span><span data-lang="fr" hidden>Licence</span></a></p>
   </header>
@@ -40,7 +40,7 @@
 <a href="#engines"><span data-lang="en">Local model administration</span><span data-lang="fr" hidden>Administration des modèles locaux</span></a>
 <a href="#desktop"><span data-lang="en">WPF profile editor</span><span data-lang="fr" hidden>Éditeur de profils WPF</span></a></nav>
   <main><section id="start"><h2><span data-lang="en">Installation and first chat</span><span data-lang="fr" hidden>Installation et premier échange</span></h2><p><span data-lang="en">The core package targets .NET 10. For the local example, start Ollama and select an installed model. The client returned by OD.AI implements Microsoft.Extensions.AI.IChatClient.</span><span data-lang="fr" hidden>Le paquet principal cible .NET 10. Pour l’exemple local, démarrez Ollama et choisissez un modèle installé. Le client renvoyé par OD.AI implémente Microsoft.Extensions.AI.IChatClient.</span></p>
-    <pre><code>dotnet add package OD.AI --version 1.0.0</code></pre>
+    <pre><code>dotnet add package OD.AI --version 1.0.1</code></pre>
     <pre><code>using Microsoft.Extensions.AI;
 using OD.AI;
 
@@ -297,7 +297,7 @@ ChatProfileEditorWindow.ShowEditor(owner, editor, ProfileEditorTheme.Dark);</cod
       button.addEventListener('click', () => {
         const language = button.dataset.choice;
         document.documentElement.lang = language;
-        document.title = language === 'fr' ? 'OD.AI 1.0.0 — Guide développeur' : 'OD.AI 1.0.0 Developer Guide';
+        document.title = language === 'fr' ? 'OD.AI 1.0.1 — Guide développeur' : 'OD.AI 1.0.1 Developer Guide';
         document.querySelector('nav').setAttribute('aria-label', language === 'fr' ? 'Sommaire' : 'Contents');
         for (const item of document.querySelectorAll('[data-lang]')) {
           item.hidden = item.dataset.lang !== language;

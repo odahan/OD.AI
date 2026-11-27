@@ -18,3 +18,12 @@ The [developer guide](../../Docs/DeveloperGuide.html), [license](../../LICENSE),
 ## Release acceptance
 
 The candidate is available for the owner's dated acceptance under G-023-003. Package consumers used a local feed. Public publication and installation from NuGet.org remain to be verified.
+
+## Supplemental qualification before NuGet.org
+
+The two package hashes above identify the unchanged `V100` packages used for these checks.
+
+- Windows passed all 236 tests from source and from installed packages (229 core and seven WPF). New fixtures cover Claude HTTP 429, 503 and billing failures, ambiguous streaming termination, TCP fragmentation, and the WPF connection command and modal close during discovery. [Source run](../../artifacts/lot-023/hardening-v100/windows-verified.txt) · [Core package replay](../../artifacts/lot-023/hardening-v100/package-results/OD.AI.Tests.trx) · [WPF package replay](../../artifacts/lot-023/hardening-v100/package-results/OD.AI.Wpf.Tests.final.trx)
+- Linux passed all 229 core tests against the installed package with the .NET 10 SDK in a container with external networking disabled. The test verified the restored package hash and used a TCP loopback fixture for fragmented UTF-8 streaming. [Linux package replay](../../artifacts/lot-023/hardening-v100/linux-v100-core.txt)
+- The installed core package reached Ollama 0.40.18, discovered the installed `granite4:3b` model and completed a streamed response on a dedicated loopback instance. Live hosted-provider tests still require test access. The hosted HTTP and streaming cases ran against fixtures. [Ollama live probe](../../artifacts/lot-023/hardening-v100/ollama-live.txt)
+- Windows Release coverage reached 84.5% of lines and 77.1% of branches in OD.AI, and 92.4% of lines and 75.0% of branches in OD.AI.Wpf. [Coverage report](../../artifacts/lot-023/hardening-v100/windows-verified/36a20ac6-ff47-4388-8dfe-b5f5a1e46ef5/odaha_R15OD_2026-11-27.05_16_43.cobertura.xml)

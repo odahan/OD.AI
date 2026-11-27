@@ -774,3 +774,19 @@ Operation: Recorded the owner instruction to commit, tag V100, and push the qual
 References: LOT-023, candidate commit 661c1e9.  
 Outcome: Applied  
 Summary: The instruction authorizes Git publication of the candidate. NuGet.org distribution and verification remain pending.
+
+## 2026-11-27T05:17:15 — Supplemental V100 qualification
+
+Actor: Codex
+Operation: Hardened the Claude, loopback transport, and WPF regression tests.
+References: LOT-023, V100.
+Outcome: Applied
+Summary: All 236 tests passed on Windows, including package replays, and all 229 core tests passed from the V100 package on Linux. A dedicated Ollama instance completed a real streaming request. [Candidate evidence](Specs/023-release-1.0.0/CANDIDATE-023.md#supplemental-qualification-before-nugetorg).
+
+## 2026-11-27T05:24:25 — OD.AI 1.0.1 release packaging
+
+Actor: Codex
+Operation: Advanced both packages to 1.0.1 and prepared the V101 release.
+References: LOT-023 and V100 supplemental qualification.
+Outcome: Applied
+Summary: Release build passed without warnings or errors, all 236 tests passed, and independent consumers installed and executed both 1.0.1 packages.

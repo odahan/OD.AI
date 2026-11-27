@@ -1,3 +1,12 @@
+# OD.AI 1.0.1
+
+This patch releases the same application behavior with strengthened qualification.
+
+- Added Claude regression tests for rate limiting, service unavailability, billing errors, and ambiguous streaming termination.
+- Verified fragmented UTF-8 over TCP and WPF connection errors and discovery cancellation during modal close.
+- The same runtime code passed the Linux package replay and a live local Ollama streaming probe during V100 qualification. Cloud-provider failure scenarios use fixtures.
+
+Download both packages from the GitHub release. See the [developer guide](Docs/DeveloperGuide.html) and [license](LICENSE).
 # OD.AI 1.0.0
 
 OD.AI 1.0.0 is the first stable release of the .NET 10 library and its optional Windows WPF profile editor.

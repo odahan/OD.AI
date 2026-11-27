@@ -212,6 +212,107 @@ public sealed class ProfileEditorTests
         }
     });
 
+    [Fact]
+    public Task Connection_test_reports_invalid_targets_success_and_unavailable_provider() => RunOnDispatcherAsync(async () =>
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var context = await OdAi.OpenAsync();
+        var editor = new ChatProfileEditorViewModel(context, [ChatProvider.Ollama]) { Endpoint = "invalid endpoint" };
+
+        await editor.TestCommand.ExecuteAsync(null).WaitAsync(deadline.Token);
+        Assert.True(editor.HasError);
+        Assert.Equal("Enter a valid absolute endpoint.", editor.Status);
+        Assert.False(listener.Pending());
+
+        editor.Endpoint = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
+        await RespondToConnectionTestAsync("200 OK");
+        Assert.False(editor.HasError);
+        Assert.Equal("Connection available.", editor.Status);
+
+        await RespondToConnectionTestAsync("503 Service Unavailable");
+        Assert.True(editor.HasError);
+        Assert.Contains("unsuccessful HTTP status", editor.Status);
+        Assert.False(listener.Pending());
+
+        listener.Stop();
+        await editor.TestCommand.ExecuteAsync(null).WaitAsync(deadline.Token);
+        Assert.True(editor.HasError);
+        Assert.Contains("connection failed", editor.Status);
+        Assert.False(editor.IsBusy);
+        Assert.True(editor.TestCommand.CanExecute(null));
+
+        async Task RespondToConnectionTestAsync(string statusLine)
+        {
+            Task operation = editor.TestCommand.ExecuteAsync(null);
+            using TcpClient request = await listener.AcceptTcpClientAsync(deadline.Token);
+            using NetworkStream stream = request.GetStream();
+            await ReadRequestHeadersAsync(stream, "GET / HTTP/1.1", deadline.Token);
+            byte[] response = System.Text.Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 {statusLine}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(response, deadline.Token);
+            await operation.WaitAsync(deadline.Token);
+        }
+    });
+
+    [Fact]
+    public Task Closing_the_modal_editor_cancels_active_discovery() => RunOnDispatcherAsync(async () =>
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var context = await OdAi.OpenAsync();
+        var editor = new ChatProfileEditorViewModel(context, [ChatProvider.Ollama])
+        {
+            Endpoint = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/",
+            Model = "manual"
+        };
+        var window = new ChatProfileEditorWindow(editor, ProfileEditorTheme.Dark)
+        {
+            ShowInTaskbar = false,
+            ShowActivated = false
+        };
+        Task? scenario = null;
+        window.Loaded += (_, _) => scenario = CloseDuringDiscoveryAsync();
+
+        window.ShowDialog();
+        await Assert.IsAssignableFrom<Task>(scenario).WaitAsync(deadline.Token);
+        Assert.False(editor.IsBusy);
+        Assert.False(editor.HasError);
+        Assert.False(editor.CancelCommand.CanExecute(null));
+        Assert.Equal("Cancelled.", editor.Status);
+        Assert.Equal("manual", editor.Model);
+
+        async Task CloseDuringDiscoveryAsync()
+        {
+            Task discovery = editor.DiscoverCommand.ExecuteAsync(null);
+            try
+            {
+                using TcpClient accepted = await listener.AcceptTcpClientAsync(deadline.Token);
+                using NetworkStream stream = accepted.GetStream();
+                await ReadRequestHeadersAsync(stream, "GET /api/tags HTTP/1.1", deadline.Token);
+                Assert.True(window.IsVisible);
+                Assert.True(editor.IsBusy);
+                Assert.False(editor.SaveCommand.CanExecute(null));
+                window.Close();
+                await discovery.WaitAsync(deadline.Token);
+            }
+            finally
+            {
+                if (window.IsVisible)
+                    window.Close();
+            }
+        }
+    });
+
+    private static async Task ReadRequestHeadersAsync(NetworkStream stream, string requestLine, CancellationToken token)
+    {
+        using var reader = new StreamReader(stream, leaveOpen: true);
+        Assert.Equal(requestLine, await reader.ReadLineAsync(token));
+        while (await reader.ReadLineAsync(token) is { Length: > 0 }) { }
+    }
+
     private static async Task RunOnDispatcherAsync(Func<Task> test)
     {
         var result = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -173,6 +174,78 @@ public sealed class ClaudeTests
             Assert.Equal(OdAiErrorKind.Timeout, (await Assert.ThrowsAsync<OdAiException>(() => response)).Kind);
         Assert.True(paused.CancellationObserved.Task.IsCompletedSuccessfully);
         Assert.Single(server.Requests);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, "rate_limit_error", OdAiErrorKind.RateLimited, false)]
+    [InlineData(HttpStatusCode.TooManyRequests, null, OdAiErrorKind.RateLimited, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "overloaded_error", OdAiErrorKind.ProviderFailure, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, null, OdAiErrorKind.ProviderFailure, false)]
+    [InlineData(HttpStatusCode.PaymentRequired, "billing_error", OdAiErrorKind.QuotaExceeded, false)]
+    public async Task Http_errors_are_classified_and_sanitized_without_retry(
+        HttpStatusCode status, string? providerError, OdAiErrorKind expected, bool streaming)
+    {
+        const string detail = "private fixture detail";
+        string body = providerError is null
+            ? $"<html>{detail}</html>"
+            : JsonSerializer.Serialize(new { type = "error", error = new { type = providerError, message = detail } });
+        var server = new TestServer { Reply = (_, _) => Task.FromResult(TestServer.Json(body, status)) };
+        var diagnostics = new ConcurrentQueue<OdAiEvent>();
+        OdAiException error;
+
+        await using (var context = await server.OpenAsync(new()
+        {
+            CredentialResolver = (reference, _) => Key(reference),
+            EventSink = (item, _) =>
+            {
+                diagnostics.Enqueue(item);
+                return ValueTask.CompletedTask;
+            }
+        }))
+        {
+            using IChatClient client = await context.CreateChatClientAsync(Target);
+            error = await Assert.ThrowsAsync<OdAiException>(() => streaming
+                ? client.GetStreamingResponseAsync(TestServer.Messages).ToChatResponseAsync()
+                : client.GetResponseAsync(TestServer.Messages));
+        }
+
+        Assert.Equal(expected, error.Kind);
+        Assert.Equal(status, error.StatusCode);
+        Assert.DoesNotContain(detail, error.ToString());
+        Assert.DoesNotContain(Target.CredentialReference!, error.ToString());
+        AssertNativeRequest(Assert.Single(server.Requests), HttpMethod.Post, "/v1/messages");
+        OdAiEvent failure = Assert.Single(diagnostics, item =>
+            item.Operation == OdAiOperation.Inference && item.Stage == OdAiStage.Failed);
+        Assert.Equal(expected, failure.Error);
+        Assert.DoesNotContain(diagnostics, item =>
+            item.Operation == OdAiOperation.Inference && item.Stage == OdAiStage.Completed);
+        Assert.DoesNotContain(detail, string.Join(' ', diagnostics));
+        Assert.DoesNotContain(Target.CredentialReference!, string.Join(' ', diagnostics));
+        Assert.DoesNotContain(TestServer.Messages[0].Text!, string.Join(' ', diagnostics));
+    }
+
+    [Theory]
+    [InlineData(3, """{"type":"message_stop"}""", OdAiErrorKind.InvalidResponse)]
+    [InlineData(4, """{"type":"message_stop"}""", OdAiErrorKind.InvalidResponse)]
+    [InlineData(5, """{"type":"message_delta","delta":{"stop_reason":"end_turn"}}""", OdAiErrorKind.InvalidResponse)]
+    [InlineData(4, """{"type":"message_delta","delta":{"stop_reason":"pause_turn"}}""", OdAiErrorKind.IncompleteResponse)]
+    public async Task Ambiguous_stream_termination_preserves_partial_text_and_never_retries(
+        int prefixLength, string terminalFrame, OdAiErrorKind expected)
+    {
+        var server = new TestServer
+        {
+            Reply = (_, _) => Task.FromResult(Sse([.. StreamEvents[..prefixLength], terminalFrame]))
+        };
+        await using var context = await OpenAsync(server);
+        using IChatClient client = await context.CreateChatClientAsync(Target);
+        await using var stream = client.GetStreamingResponseAsync(TestServer.Messages).GetAsyncEnumerator();
+
+        Assert.True(await stream.MoveNextAsync());
+        Assert.Equal("Hello", stream.Current.Text);
+        Assert.Null(stream.Current.FinishReason);
+        var error = await Assert.ThrowsAsync<OdAiException>(() => stream.MoveNextAsync().AsTask());
+        Assert.Equal(expected, error.Kind);
+        AssertNativeRequest(Assert.Single(server.Requests), HttpMethod.Post, "/v1/messages");
     }
 
     [Fact]

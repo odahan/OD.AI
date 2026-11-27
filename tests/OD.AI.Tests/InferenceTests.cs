@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Xunit;
@@ -10,6 +13,46 @@ public sealed class InferenceTests
 {
     private static readonly ChatTarget Target = new(ChatProvider.Ollama, "test");
     private static readonly TimeSpan TestDeadline = TimeSpan.FromSeconds(8);
+
+    [Fact]
+    public async Task Real_loopback_stream_preserves_fragmented_utf8()
+    {
+        using var deadline = new CancellationTokenSource(TestDeadline);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var endpoint = new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
+        using IChatClient client = await OdAi.CreateChatClientAsync(Target with { Endpoint = endpoint }, deadline.Token);
+
+        Task wire = RespondAsync();
+        Task<ChatResponse> chat = client.GetStreamingResponseAsync(TestServer.Messages, cancellationToken: deadline.Token)
+            .ToChatResponseAsync(cancellationToken: deadline.Token);
+        await Task.WhenAll(wire, chat);
+
+        ChatResponse result = await chat;
+        Assert.Equal("Hello 🙂", result.Text);
+        Assert.Equal(ChatFinishReason.Stop, result.FinishReason);
+        Assert.False(listener.Pending());
+
+        async Task RespondAsync()
+        {
+            using TcpClient accepted = await listener.AcceptTcpClientAsync(deadline.Token);
+            accepted.NoDelay = true;
+            using NetworkStream stream = accepted.GetStream();
+            using var request = new StreamReader(stream, leaveOpen: true);
+            Assert.Equal("POST /api/chat HTTP/1.1", await request.ReadLineAsync(deadline.Token));
+            while (await request.ReadLineAsync(deadline.Token) is { Length: > 0 }) { }
+
+            const string final = """{"model":"test","done":true,"done_reason":"stop","message":{"role":"assistant","content":"lo 🙂"}}""";
+            byte[] body = Encoding.UTF8.GetBytes(TestServer.Fragment + "\n" + final + "\n");
+            int split = Array.IndexOf(body, (byte)0xF0) + 1;
+            Assert.True(split > 0);
+            byte[] headers = Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(headers, deadline.Token);
+            await stream.WriteAsync(body.AsMemory(0, split), deadline.Token);
+            await stream.WriteAsync(body.AsMemory(split), deadline.Token);
+        }
+    }
 
     [Fact]
     public async Task Normal_stream_completes_and_missing_terminal_chunk_fails_without_retry()
