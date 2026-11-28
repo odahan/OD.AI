@@ -1,3 +1,9 @@
+# OD.AI 1.0.3
+
+- Ollama administration accepts installed Hugging Face model references for inspection, load, and unload. Pull continues to use the default Ollama registry.
+- The public `OllamaGenerationMetrics` API exposes Ollama durations and token counts per response, including the last update in a stream.
+- OD.AI.Wpf 1.0.3 depends on OD.AI 1.0.3.
+
 # OD.AI 1.0.2
 
 - ChatGPT account catalogue and inference requests now clear the saved credentials when OpenAI rejects the matching session with HTTP 401 or 403. The registration remains available for signing in again.

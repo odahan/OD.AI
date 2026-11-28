@@ -814,3 +814,11 @@ Operation: Added installed Hugging Face model references to Ollama administratio
 References: REQ-007-001 to REQ-007-004 and the TextAid integration proof of concept.
 Outcome: Applied locally
 Summary: All 249 Release tests passed. An isolated Ollama server preloaded a local Granite model under a Hugging Face-style alias and returned duration and token measurements through the new public API.
+
+## 2026-11-28T07:27:21 — OD.AI 1.0.3 release qualification
+
+Actor: Codex
+Operation: Advanced OD.AI and OD.AI.Wpf to 1.0.3.
+References: b39943c and the owner's release authorization.
+Outcome: Applied
+Summary: All 249 Release tests passed. The release adds installed Hugging Face model references to Ollama administration and public per-response generation metrics.
