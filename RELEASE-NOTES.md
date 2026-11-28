@@ -1,3 +1,9 @@
+# OD.AI 1.0.2
+
+- ChatGPT account catalogue and inference requests now clear the saved credentials when OpenAI rejects the matching session with HTTP 401 or 403. The registration remains available for signing in again.
+- A late rejection preserves a newer access token. Explicit plan eligibility and unsupported-route errors, usage limits, and temporary service failures preserve the session.
+- OD.AI.Wpf 1.0.2 depends on OD.AI 1.0.2.
+
 # OD.AI 1.0.1
 
 This patch releases the same application behavior with strengthened qualification.

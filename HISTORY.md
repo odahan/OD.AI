@@ -798,3 +798,11 @@ Operation: Updated ChatGPT account recovery on codex/chatgpt-session-rejection.
 References: V101, REQ-014-002, REQ-014-003.
 Outcome: Applied locally
 Summary: Catalogue and inference rejections clear the matching credentials under the shared vault lease. Concurrent renewal, explicit policy restrictions, quotas, and temporary failures preserve valid credentials. All 244 Release tests and the eight synthetic account probe checks passed.
+
+## 2026-11-28T03:36:55 — OD.AI 1.0.2 release qualification
+
+Actor: Codex
+Operation: Advanced OD.AI and OD.AI.Wpf to 1.0.2 for the ChatGPT session rejection fix.
+References: d60aca8 and the owner's authorization for the GitHub and NuGet.org releases.
+Outcome: Applied
+Summary: The Release solution built with zero warnings and zero errors. All 244 automated tests and eight synthetic account probe checks passed.
