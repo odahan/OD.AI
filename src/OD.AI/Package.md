@@ -155,6 +155,8 @@ ChatGptAccountStatus status = await ai.SignInWithChatGptAsync(accountReference, 
 
 Use `GetChatGptAccountStatusAsync` to read local authorization on startup. When it is authorized, obtain `GetModelCatalogueAsync` for a `ChatProvider.ChatGptAccount` target with `ChatAuthentication.AccountSession` and the same `CredentialReference`. Catalogue discovery does not use the target model. Display the returned `DisplayNames` and acquire the client with the selected model identifier. Client acquisition does not open the browser or read the vault. `SignOutOfChatGptAsync` clears the local session and reports whether remote revocation was confirmed.
 
+When a catalogue or inference request rejects the active session with HTTP 401 or 403, OD.AI clears the matching token set under the vault lease and keeps the registration for sign-in. The current call still reports the provider failure. A late rejection leaves a newer access token intact. Explicit plan eligibility and unsupported-route restrictions, usage limits, and temporary service failures preserve the session.
+
 The account route uses the fixed OpenAI Responses endpoint and streams each request with storage disabled. The current adapter supports text and instructions. It checks the selected model against the account catalogue and requires `response.completed` before reporting success. OD.AI never substitutes an API key when the account route fails.
 
 The delivery tests qualify the OpenAI and compatibility contracts using synthetic credentials and server responses. They do not certify a specific gateway installation, live OpenAI account or model entitlement.

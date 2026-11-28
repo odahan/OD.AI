@@ -162,7 +162,129 @@ public sealed class ChatGptAccountTests
         Assert.Equal(OdAiErrorKind.AccessDenied, refused.Kind);
         Assert.DoesNotContain("private refusal", refused.ToString());
         Assert.Single(server.Requests, request => request.Method == HttpMethod.Post);
+        Assert.Equal(ChatGptAccountStatus.Disconnected, await context.GetChatGptAccountStatusAsync(Reference));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, true)]
+    [InlineData(HttpStatusCode.Forbidden, true)]
+    [InlineData(HttpStatusCode.Unauthorized, false)]
+    public async Task Rejection_clears_only_the_selected_credentials_and_requires_sign_in(HttpStatusCode status, bool catalogue)
+    {
+        var vault = new Vault();
+        vault.Seed("Fixture app", Reference);
+        JsonObject record = JsonNode.Parse(vault.Read("Fixture app", Reference)!)!.AsObject();
+        record["id_token"] = "synthetic-id";
+        vault.Write("Fixture app", Reference, record.ToJsonString());
+        vault.Seed("Fixture app", "other-registration");
+        vault.Seed("Other app", Reference);
+        var server = new TestServer { Reply = (request, _) => Task.FromResult(!catalogue && request.Method == HttpMethod.Get
+            ? TestServer.Json(Catalogue) : TestServer.Json("""{"detail":"private refusal"}""", status)) };
+        await using OdAiContext context = await server.OpenAsync(Options(vault));
+        using IChatClient client = await context.CreateChatClientAsync(Target);
+        var error = await Assert.ThrowsAsync<OdAiException>(async () =>
+        {
+            if (catalogue)
+                await context.GetModelCatalogueAsync(Target);
+            else
+                await client.GetResponseAsync(TestServer.Messages);
+        });
+
+        Assert.Equal(OdAiErrorKind.AccessDenied, error.Kind);
+        Assert.Equal(status, error.StatusCode);
+        Assert.DoesNotContain("private refusal", error.ToString());
+        Assert.Equal(ChatGptAccountStatus.Disconnected, await context.GetChatGptAccountStatusAsync(Reference));
+        Assert.Equal(ChatGptAccountStatus.Authorized, await context.GetChatGptAccountStatusAsync("other-registration"));
+        Assert.NotNull(vault.Read("Other app", Reference));
+        JsonObject saved = JsonNode.Parse(vault.Read("Fixture app", Reference)!)!.AsObject();
+        Assert.Equal("issued-fixture", (string?)saved["client_id"]);
+        Assert.Equal("fixture-subject", (string?)saved["subject"]);
+        Assert.All(new[] { "access_token", "refresh_token", "id_token", "scope", "expires_at" },
+            field => Assert.False(saved.ContainsKey(field)));
+        var followUp = await Assert.ThrowsAsync<OdAiException>(() => context.GetModelCatalogueAsync(Target));
+        Assert.Equal(OdAiErrorKind.CredentialUnavailable, followUp.Kind);
+        Assert.Equal(catalogue ? 1 : 2, server.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "subscription_sharing_user_not_eligible", OdAiErrorKind.AccessDenied)]
+    [InlineData(HttpStatusCode.Forbidden, "subscription_sharing_route_not_supported", OdAiErrorKind.AccessDenied)]
+    [InlineData(HttpStatusCode.TooManyRequests, "subscription_sharing_usage_limit_exceeded", OdAiErrorKind.QuotaExceeded)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "subscription_sharing_usage_unavailable", OdAiErrorKind.ProviderFailure)]
+    public async Task Policy_quota_and_temporary_failures_preserve_the_session(HttpStatusCode status, string code, OdAiErrorKind kind)
+    {
+        var vault = new Vault();
+        vault.Seed("Fixture app", Reference);
+        string? previous = vault.Read("Fixture app", Reference);
+        var body = new JsonObject { ["error"] = new JsonObject { ["code"] = code } };
+        var server = new TestServer { Reply = (_, _) => Task.FromResult(TestServer.Json(body.ToJsonString(), status)) };
+        await using OdAiContext context = await server.OpenAsync(Options(vault));
+
+        var error = await Assert.ThrowsAsync<OdAiException>(() => context.GetModelCatalogueAsync(Target));
+
+        Assert.Equal(kind, error.Kind);
+        Assert.Equal(status, error.StatusCode);
         Assert.Equal(ChatGptAccountStatus.Authorized, await context.GetChatGptAccountStatusAsync(Reference));
+        Assert.Equal(previous, vault.Read("Fixture app", Reference));
+        Assert.Single(server.Requests);
+    }
+
+    [Fact]
+    public async Task Late_rejection_cannot_clear_a_credential_rotated_by_another_context()
+    {
+        var vault = new Vault();
+        var otherVault = new Vault(vault.Storage);
+        vault.Seed("Fixture app", Reference);
+        var oldRequestSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseRejection = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refreshStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = new TestServer { Reply = async (request, token) =>
+        {
+            if (request.Uri.Host == "auth.openai.com")
+            {
+                refreshStarted.TrySetResult();
+                await releaseRefresh.Task.WaitAsync(token);
+                return TestServer.Json("""{"access_token":"synthetic-rotated","refresh_token":"synthetic-refresh-2","token_type":"Bearer","expires_in":3600}""");
+            }
+            if (request.Authorization == "Bearer synthetic-access")
+            {
+                oldRequestSent.TrySetResult();
+                await releaseRejection.Task.WaitAsync(token);
+                return TestServer.Json("{}", HttpStatusCode.Unauthorized);
+            }
+            Assert.Equal("Bearer synthetic-rotated", request.Authorization);
+            return TestServer.Json(Catalogue);
+        } };
+        await using OdAiContext original = await server.OpenAsync(Options(vault));
+        await using OdAiContext concurrent = await server.OpenAsync(Options(otherVault));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        Task<OdAiException> rejected = Assert.ThrowsAsync<OdAiException>(() => original.GetModelCatalogueAsync(Target, deadline.Token));
+        await oldRequestSent.Task.WaitAsync(deadline.Token);
+
+        await using (await otherVault.AcquireLeaseAsync("Fixture app", Reference, deadline.Token))
+            otherVault.Seed("Fixture app", Reference, expiry: 1);
+        Task<ModelCatalogue> renewed = concurrent.GetModelCatalogueAsync(Target, deadline.Token);
+        await refreshStarted.Task.WaitAsync(deadline.Token);
+        try
+        {
+            releaseRejection.TrySetResult();
+            await vault.LeaseContended.Task.WaitAsync(deadline.Token);
+        }
+        finally
+        {
+            releaseRefresh.TrySetResult();
+        }
+
+        OdAiException error = await rejected;
+        Assert.Equal(OdAiErrorKind.AccessDenied, error.Kind);
+        Assert.Equal(HttpStatusCode.Unauthorized, error.StatusCode);
+        Assert.Equal(new[] { "fixture" }, (await renewed).Models);
+        Assert.Equal(ChatGptAccountStatus.Authorized, await original.GetChatGptAccountStatusAsync(Reference, deadline.Token));
+        JsonObject saved = JsonNode.Parse(vault.Read("Fixture app", Reference)!)!.AsObject();
+        Assert.Equal("synthetic-rotated", (string?)saved["access_token"]);
+        Assert.Equal("synthetic-refresh-2", (string?)saved["refresh_token"]);
+        Assert.Equal(3, server.Requests.Count);
     }
 
     [Fact]

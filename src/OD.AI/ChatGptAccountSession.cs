@@ -32,6 +32,17 @@ internal sealed class ChatGptAccountSession
     internal Task<string> GetAccessTokenAsync(string reference, CancellationToken token) =>
         WithRegistrationAsync(reference, GetOrRefreshAsync, token);
 
+    /// <summary>Clears the rejected credentials if the protected record still has the access token used by the request.</summary>
+    internal Task InvalidateRejectedAccessTokenAsync(string reference, string rejectedToken, CancellationToken token) =>
+        WithRegistrationAsync(reference, (key, _) =>
+        {
+            JsonObject record = Read(key);
+            bool matches = string.Equals((string?)record["access_token"], rejectedToken, StringComparison.Ordinal);
+            if (matches)
+                RemoveCredentials(key, record);
+            return Task.FromResult(matches);
+        }, token);
+
     private async Task<ChatGptAccountStatus> AuthorizeAsync(string key, CancellationToken token)
     {
         string hostId = await GetHostIdAsync(token).ConfigureAwait(false);

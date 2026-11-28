@@ -790,3 +790,11 @@ Operation: Advanced both packages to 1.0.1 and prepared the V101 release.
 References: LOT-023 and V100 supplemental qualification.
 Outcome: Applied
 Summary: Release build passed without warnings or errors, all 236 tests passed, and independent consumers installed and executed both 1.0.1 packages.
+
+## 2026-11-28T03:25:22 — ChatGPT session rejection
+
+Actor: Codex
+Operation: Updated ChatGPT account recovery on codex/chatgpt-session-rejection.
+References: V101, REQ-014-002, REQ-014-003.
+Outcome: Applied locally
+Summary: Catalogue and inference rejections clear the matching credentials under the shared vault lease. Concurrent renewal, explicit policy restrictions, quotas, and temporary failures preserve valid credentials. All 244 Release tests and the eight synthetic account probe checks passed.

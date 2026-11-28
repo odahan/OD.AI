@@ -43,7 +43,7 @@ internal sealed class ChatGptTransport(ResolvedTarget target, Func<HttpMessageHa
         request.Content = JsonContent.Create(body);
         using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
             cancellationToken).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, access, cancellationToken).ConfigureAwait(false);
         if (response.Content.Headers.ContentType is { MediaType: var mediaType } &&
             !string.Equals(mediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
             throw OpenAiChatResponse.Invalid();
@@ -141,7 +141,7 @@ internal sealed class ChatGptTransport(ResolvedTarget target, Func<HttpMessageHa
     {
         using HttpRequestMessage request = CreateRequest(HttpMethod.Get, "models", access);
         using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, token).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, access, token).ConfigureAwait(false);
         await using Stream stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: token).ConfigureAwait(false);
         if (!OpenAiChatResponse.TryProperty(document.RootElement, "models", out JsonElement models) || models.ValueKind != JsonValueKind.Array)
@@ -217,11 +217,13 @@ internal sealed class ChatGptTransport(ResolvedTarget target, Func<HttpMessageHa
         OpenAiChatResponse.TryProperty(message, "content", out JsonElement content) && content.ValueKind == JsonValueKind.Array
             ? content.EnumerateArray() : [];
 
-    private static async Task EnsureSuccessAsync(HttpResponseMessage response, CancellationToken token)
+    private async Task EnsureSuccessAsync(HttpResponseMessage response, string access, CancellationToken token)
     {
         if (response.IsSuccessStatusCode)
             return;
 
+        HttpStatusCode status = response.StatusCode;
+        bool denied = status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
         string? code = null;
         try
         {
@@ -229,8 +231,18 @@ internal sealed class ChatGptTransport(ResolvedTarget target, Func<HttpMessageHa
             using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: token).ConfigureAwait(false);
             code = OpenAiChatResponse.ErrorCode(document.RootElement);
         }
-        catch (JsonException) { }
-        throw AccountError(code, response.StatusCode);
+        catch (Exception error) when (error is JsonException || (denied && error is (IOException or HttpRequestException)))
+        {
+            // Admission failures may have no structured error body.
+        }
+
+        if (denied && code is not ("subscription_sharing_user_not_eligible" or "subscription_sharing_route_not_supported"
+            or "subscription_sharing_usage_limit_exceeded"))
+        {
+            await session.InvalidateRejectedAccessTokenAsync(target.CredentialReference!, access, token).ConfigureAwait(false);
+        }
+
+        throw AccountError(code, status);
     }
 
     private static OdAiException AccountError(string? code, HttpStatusCode? status = null) => code switch
