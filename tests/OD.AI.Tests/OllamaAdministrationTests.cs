@@ -309,6 +309,59 @@ public sealed class OllamaAdministrationTests
         Assert.Empty(server.Requests);
     }
 
+    [Theory]
+    [InlineData("hf.co/org/repo:Q4_K_M", "huggingface.co/org/repo:Q4_K_M")]
+    [InlineData("huggingface.co/org/repo", "hf.co/org/repo:latest")]
+    public async Task Installed_hugging_face_model_can_load_without_permitting_pull(string requested, string installed)
+    {
+        bool resident = false;
+        string entry = $$"""{"models":[{"model":"{{installed}}","context_length":4096}]}""";
+        var server = Server(request =>
+        {
+            if (request.Uri.AbsolutePath == "/api/generate")
+            {
+                Assert.Equal(requested, request.Json().GetProperty("model").GetString());
+                resident = true;
+                return TestServer.Json($$"""{"model":"{{installed}}","done":true,"done_reason":"load"}""");
+            }
+            return TestServer.Json(request.Uri.AbsolutePath switch
+            {
+                "/api/tags" => entry,
+                "/api/ps" => resident ? entry : Empty,
+                "/api/show" => Show,
+                _ => throw new InvalidOperationException("Unexpected provider call.")
+            });
+        });
+        await using var context = await server.OpenAsync();
+        await using var admin = await context.CreateOllamaModelAdministratorAsync(Target with { Model = requested }, Allow);
+        await Error(admin.PullAsync(), OdAiErrorKind.CapabilityUnsupported);
+        Assert.Empty(server.Requests);
+
+        var result = await admin.LoadAsync(new(ContextLength: 4096));
+
+        Assert.True(result.DesiredStateObserved);
+        Assert.Single(server.Requests, request => request.Uri.AbsolutePath == "/api/generate");
+    }
+
+    [Theory]
+    [InlineData(false, OdAiErrorKind.ModelNotFound)]
+    [InlineData(true, OdAiErrorKind.CapabilityUnsupported)]
+    public async Task Hugging_face_reference_never_loads_an_absent_or_remote_model(bool installed, OdAiErrorKind failure)
+    {
+        const string model = "hf.co/org/repo:latest";
+        var server = Server(request => TestServer.Json(request.Uri.AbsolutePath switch
+        {
+            "/api/tags" when installed => """{"models":[{"model":"hf.co/org/repo:latest"}]}""",
+            "/api/tags" or "/api/ps" => Empty,
+            "/api/show" => """{"remote_host":"https://example.test","capabilities":["completion"]}""",
+            _ => throw new InvalidOperationException("Unexpected provider call.")
+        }));
+        await using var context = await server.OpenAsync();
+        await using var admin = await context.CreateOllamaModelAdministratorAsync(Target with { Model = model }, Allow);
+        await Error(admin.LoadAsync(), failure);
+        Assert.DoesNotContain(server.Requests, request => request.Uri.AbsolutePath is "/api/generate" or "/api/pull");
+    }
+
     private static TestServer Server(Func<TestServer.ObservedRequest, HttpResponseMessage> respond) =>
         new() { Reply = (request, _) => Task.FromResult(respond(request)) };
 

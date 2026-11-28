@@ -806,3 +806,11 @@ Operation: Advanced OD.AI and OD.AI.Wpf to 1.0.2 for the ChatGPT session rejecti
 References: d60aca8 and the owner's authorization for the GitHub and NuGet.org releases.
 Outcome: Applied
 Summary: The Release solution built with zero warnings and zero errors. All 244 automated tests and eight synthetic account probe checks passed.
+
+## 2026-11-28T07:23:34 — Ollama model references and response metrics
+
+Actor: Codex
+Operation: Added installed Hugging Face model references to Ollama administration and exposed typed per-response generation metrics.
+References: REQ-007-001 to REQ-007-004 and the TextAid integration proof of concept.
+Outcome: Applied locally
+Summary: All 249 Release tests passed. An isolated Ollama server preloaded a local Granite model under a Hugging Face-style alias and returned duration and token measurements through the new public API.

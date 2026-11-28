@@ -22,8 +22,8 @@ public sealed partial class OllamaModelAdministrator : IAsyncDisposable
     internal OllamaModelAdministrator(ResolvedTarget target, OllamaMutationAuthorizer? authorize,
         ConcurrentDictionary<Uri, byte> mutations, Func<HttpMessageHandler> handler, EventPump? events)
     {
-        if (target.Model.Length > 256 || !ModelTag().IsMatch(target.Model))
-            throw Configuration("Use an explicit Ollama model:tag or namespace/model:tag.");
+        if (target.Model.Length > 256 || !(ModelTag().IsMatch(target.Model) || HuggingFaceModel().IsMatch(target.Model)))
+            throw Configuration("Use an explicit Ollama model:tag, namespace/model:tag, or a Hugging Face model reference.");
         _target = target;
         _authorize = authorize;
         _mutations = mutations;
@@ -83,6 +83,8 @@ public sealed partial class OllamaModelAdministrator : IAsyncDisposable
         string? expectedDigest, Func<CancellationToken, Task> send, CancellationToken cancellationToken) =>
         _http.RunAsync(trace, async token =>
         {
+            if (operation == OllamaModelOperation.Pull && !ModelTag().IsMatch(_target.Model))
+                throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "Pull supports only the default Ollama registry.");
             string? digest = ValidateOptions(options, expectedDigest);
             if (!_mutations.TryAdd(_target.Endpoint, 0))
                 throw new OdAiException(OdAiErrorKind.AdministrationBusy, "Another administration change is active for this endpoint in this context.");
@@ -332,6 +334,12 @@ public sealed partial class OllamaModelAdministrator : IAsyncDisposable
     private static string CanonicalTag(string id)
     {
         const string registry = "registry.ollama.ai/";
+        const string huggingFace = "huggingface.co/";
+        const string shortHuggingFace = "hf.co/";
+        if (id.StartsWith(huggingFace, StringComparison.OrdinalIgnoreCase))
+            id = shortHuggingFace + id[huggingFace.Length..];
+        else if (id.StartsWith(shortHuggingFace, StringComparison.OrdinalIgnoreCase))
+            id = shortHuggingFace + id[shortHuggingFace.Length..];
         if (id.StartsWith(registry, StringComparison.Ordinal))
             id = id[registry.Length..];
         if (!id.Contains('/'))
@@ -352,4 +360,8 @@ public sealed partial class OllamaModelAdministrator : IAsyncDisposable
 
     [GeneratedRegex(@"\A(?:[A-Za-z0-9_][A-Za-z0-9_-]*/)?[A-Za-z0-9_][A-Za-z0-9._-]*:[A-Za-z0-9_][A-Za-z0-9._-]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex ModelTag();
+
+    [GeneratedRegex(@"\A(?:hf\.co|huggingface\.co)/[A-Za-z0-9_][A-Za-z0-9_-]*/[A-Za-z0-9_][A-Za-z0-9._-]*(?::[A-Za-z0-9_][A-Za-z0-9._-]*)?\z",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex HuggingFaceModel();
 }

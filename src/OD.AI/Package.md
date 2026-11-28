@@ -52,6 +52,10 @@ The adapter supports text messages with system, user and assistant roles. Suppor
 
 The optional sink executes in the background. Events carry an operation ID, operation, stage, elapsed time and any classified error. They exclude content and destinations. `FirstVisibleText` measures the first nonempty text update. The context bounds its delivery queue. `DroppedEventCount` includes overflows and deliveries that failed or were discarded. Context disposal gives the queue a bounded interval to drain. A blocked sink does not block a provider request.
 
+## Ollama generation metrics
+
+Use `OllamaGenerationMetrics.From(response)` on a complete chat response, or `OllamaGenerationMetrics.From(update)` on the terminal streaming update. The metrics belong to that response and carry the server's total, load, prompt evaluation, and generation durations as `TimeSpan?`, plus input and output token counts. An absent measurement is null and a reported zero is retained. Existing response usage and raw metadata remain available.
+
 ## Chat session statistics
 
 Read the snapshot from the acquired client before disposing it. The snapshot covers ended calls on that client and requires no event sink.
@@ -405,7 +409,7 @@ The candidate uses synthetic fixtures and a simulated Anthropic transport. `GetC
 
 ## Ollama model administration
 
-Use a native Ollama target and an explicit `model:tag` or `namespace/model:tag` from the default registry. Client acquisition does no network I/O. Omitting the authorizer gives you a read-only administrator. The operations use Ollama's native API, with the 0.40.18 contract as the fixture baseline. [Versioned Ollama API](https://github.com/ollama/ollama/blob/v0.40.18/docs/api.md).
+Use a native Ollama target with an explicit `model:tag` or `namespace/model:tag` from the default registry. Inspection, load, and unload also accept `hf.co/owner/repository[:tag]` and `huggingface.co/owner/repository[:tag]`. For residency changes, the engine must already report the selected model as installed and local. Pull remains limited to the default Ollama registry. Client acquisition does no network I/O. Omitting the authorizer gives you a read-only administrator. The operations use Ollama's native API, with the 0.40.18 contract as the fixture baseline. [Versioned Ollama API](https://github.com/ollama/ollama/blob/v0.40.18/docs/api.md).
 
 ```csharp
 var target = new ChatTarget(ChatProvider.Ollama, "fixture-model:latest")

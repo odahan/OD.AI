@@ -161,7 +161,21 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
         ChatResponseStream response = (done.GetBoolean()
             ? root.Deserialize<ChatDoneResponseStream>()
             : root.Deserialize<ChatResponseStream>()) ?? throw InvalidResponse();
-        return new OllamaChunk(response, ReadCount(root, "prompt_eval_count"), ReadCount(root, "eval_count"));
+        long? inputTokens = ReadCount(root, "prompt_eval_count");
+        long? outputTokens = ReadCount(root, "eval_count");
+        OllamaGenerationMetrics? metrics = null;
+        if (response.Done)
+        {
+            TimeSpan? total = ReadDuration(root, "total_duration");
+            TimeSpan? load = ReadDuration(root, "load_duration");
+            TimeSpan? prompt = ReadDuration(root, "prompt_eval_duration");
+            TimeSpan? generation = ReadDuration(root, "eval_duration");
+            if (total.HasValue || load.HasValue || prompt.HasValue || generation.HasValue ||
+                inputTokens.HasValue || outputTokens.HasValue)
+                metrics = new(total, load, prompt, generation, inputTokens, outputTokens);
+        }
+
+        return new OllamaChunk(response, inputTokens, outputTokens, metrics);
     }
 
     private static ChatResponseUpdate MapUpdate(OllamaChunk received, string responseId, string model)
@@ -198,8 +212,17 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
             }));
         }
 
+        if (received.Metrics is { } metrics)
+            update.AdditionalProperties = new() { [OllamaGenerationMetrics.PropertyName] = metrics };
+
         return update;
     }
+
+    private static TimeSpan? ReadDuration(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt64(out long nanoseconds) && nanoseconds >= 0
+            ? TimeSpan.FromTicks(nanoseconds / TimeSpan.NanosecondsPerTick)
+            : null;
 
     private static long? ReadCount(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
@@ -217,4 +240,4 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
 
 
 /// <summary>Preserves the difference between absent usage metrics and explicit zeros.</summary>
-internal sealed record OllamaChunk(ChatResponseStream Response, long? InputTokens, long? OutputTokens);
+internal sealed record OllamaChunk(ChatResponseStream Response, long? InputTokens, long? OutputTokens, OllamaGenerationMetrics? Metrics);

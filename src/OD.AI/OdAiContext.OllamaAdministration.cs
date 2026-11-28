@@ -7,7 +7,7 @@ public sealed partial class OdAiContext
     private readonly ConcurrentDictionary<Uri, byte> _ollamaMutations = new();
 
     /// <summary>Acquires an explicit Ollama administration client without contacting the engine.</summary>
-    /// <param name="target">An Ollama destination and explicit model tag. Chat defaults do not configure administration.</param>
+    /// <param name="target">An Ollama destination and a model tag or Hugging Face reference. Chat defaults do not configure administration.</param>
     /// <param name="authorize">The host decision for each write. Omit it to acquire a read-only client.</param>
     /// <param name="cancellationToken">Cancels acquisition.</param>
     public Task<OllamaModelAdministrator> CreateOllamaModelAdministratorAsync(ChatTarget target,

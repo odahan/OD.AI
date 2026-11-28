@@ -15,6 +15,42 @@ public sealed class InferenceTests
     private static readonly TimeSpan TestDeadline = TimeSpan.FromSeconds(8);
 
     [Fact]
+    public async Task Ollama_metrics_follow_the_response_without_changing_text_or_usage()
+    {
+        const string final = """
+            {"model":"test","done":true,"done_reason":"stop","message":{"role":"assistant","content":"Hello"},
+             "total_duration":100000000,"load_duration":0,"prompt_eval_duration":-1,"eval_duration":25000000,
+             "prompt_eval_count":12,"eval_count":3}
+            """;
+        var server = new TestServer { Reply = (request, _) => Task.FromResult(
+            request.Json().GetProperty("stream").GetBoolean() ? TestServer.Stream(final.ReplaceLineEndings("").Replace("""eval_count":3""", """eval_count":5""")) : TestServer.Json(final)) };
+        await using var context = await server.OpenAsync();
+        using IChatClient client = await context.CreateChatClientAsync(Target);
+
+        var complete = client.GetResponseAsync(TestServer.Messages);
+        var streamed = client.GetStreamingResponseAsync(TestServer.Messages).ToChatResponseAsync();
+        await Task.WhenAll(complete, streamed);
+        var expected = new OllamaGenerationMetrics(TimeSpan.FromMilliseconds(100), TimeSpan.Zero, null,
+            TimeSpan.FromMilliseconds(25), 12, 3);
+        Assert.Equal("Hello", (await complete).Text);
+        Assert.Equal(15, (await complete).Usage!.TotalTokenCount);
+        Assert.Equal(expected, OllamaGenerationMetrics.From(await complete));
+
+        var streamingMetrics = expected with { OutputTokens = 5 };
+        Assert.Equal("Hello", (await streamed).Text);
+        Assert.Equal(17, (await streamed).Usage!.TotalTokenCount);
+        Assert.Equal(streamingMetrics, OllamaGenerationMetrics.From(await streamed));
+        await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync(TestServer.Messages))
+        {
+            Assert.Equal(streamingMetrics, OllamaGenerationMetrics.From(update));
+            Assert.NotNull(update.RawRepresentation);
+        }
+
+        server.Reply = (_, _) => Task.FromResult(TestServer.Json(TestServer.Full));
+        Assert.Null(OllamaGenerationMetrics.From(await client.GetResponseAsync(TestServer.Messages)));
+    }
+
+    [Fact]
     public async Task Real_loopback_stream_preserves_fragmented_utf8()
     {
         using var deadline = new CancellationTokenSource(TestDeadline);
