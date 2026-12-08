@@ -37,6 +37,7 @@ Record 1.0.x patch releases in this follow-up. The original 1.0.0 qualification 
 | [1.0.1](https://github.com/odahan/OD.AI/releases/tag/V101) | `ec7ccce` | 236 tests and standalone consumers of both packages. [History](../../HISTORY.md#2026-11-27t052425--odai-101-release-packaging). |
 | [1.0.2](https://github.com/odahan/OD.AI/releases/tag/V102) | `c9cd4d8` | 244 tests and eight synthetic account probe checks. [History](../../HISTORY.md#2026-11-28t033655--odai-102-release-qualification). |
 | [1.0.3](https://github.com/odahan/OD.AI/releases/tag/V103) | `5aa462e` | 249 tests. [History](../../HISTORY.md#2026-11-28t072721--odai-103-release-qualification). |
+| [1.0.4](https://github.com/odahan/OD.AI/tree/V104) | `606450e` | 315 tests, 17 sample checks, and both packages exercised in isolated local consumers. [History](../../HISTORY.md#2026-12-08t224045--odai-104-github-tag-published). |
 
 ### Release record checklist
 

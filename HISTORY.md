@@ -844,3 +844,13 @@ Operation: Added a release record checklist to LOT-023 and a release tracking se
 Outcome: Applied locally
 
 Summary: The checklist records publication evidence by channel, requires a history entry and a candidate table row, and keeps pending source changes separate from the latest verified release. [Release record checklist](Specs/023-release-1.0.0/CANDIDATE-023.md#release-record-checklist) · [Release tracking](STATUS.md#release-tracking).
+
+## 2026-12-08T22:40:45 — OD.AI 1.0.4 GitHub tag published
+
+Actor: Codex
+
+Operation: Qualified OD.AI and OD.AI.Wpf 1.0.4, created release commit `606450ec0d7c7f318f391e9995d7bd0f92b07267`, and pushed `main` and annotated tag `V104` under Olivier Dahan's authorization in the project conversation.
+
+Outcome: Applied. The remote tag resolves to the release commit.
+
+Summary: The Release build had zero warnings and errors. All 315 tests and 17 sample checks passed, and both packages ran in isolated consumers installed from a local feed. Combined coverage reached 91.6% of lines and 75.7% of branches. [Release notes](RELEASE-NOTES.md) · [GitHub tag V104](https://github.com/odahan/OD.AI/tree/V104) · [Local coverage report](artifacts/lot-023/v104/coverage/report/index.html).
