@@ -13,7 +13,8 @@ var fixture = new ChatSessionTests();
     ("Partial and missing token counts", fixture.Missing_and_partial_usage_have_independent_coverage),
     ("OpenAI official streaming usage", () => fixture.Streaming_usage_is_counted_once_per_metric_and_only_official_requests_include_usage(true)),
     ("OpenAI-compatible streaming usage without new options", () => fixture.Streaming_usage_is_counted_once_per_metric_and_only_official_requests_include_usage(false)),
-    ("ChatGPT account terminal usage", new ChatGptAccountTests().Catalogue_and_both_chat_entry_points_use_only_the_selected_account_and_terminal_result)
+    ("ChatGPT account terminal usage and catalogue reuse", () => new ChatGptAccountTests()
+        .Catalogue_and_both_chat_entry_points_use_only_the_selected_account_and_terminal_result(""))
 ];
 
 foreach ((string description, Func<Task> run) in checks)

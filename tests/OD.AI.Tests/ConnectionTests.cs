@@ -26,6 +26,51 @@ public sealed class ConnectionTests
         Assert.False(request.Json().TryGetProperty("think", out _));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ollama_returns_thinking_as_separate_reasoning_content(bool stream)
+    {
+        var server = new TestServer
+        {
+            Reply = (_, _) => Task.FromResult(stream
+                ? TestServer.Stream(
+                    """{"message":{"role":"assistant","thinking":"First"},"done":false}""",
+                    """{"message":{"role":"assistant","thinking":" step"},"done":false}""",
+                    """{"message":{"role":"assistant","thinking":"","content":"Answer"},"done":true}""")
+                : TestServer.Json(
+                    """{"message":{"role":"assistant","thinking":"First step","content":"Answer"},"done":true}"""))
+        };
+        await using var context = await server.OpenAsync();
+        using IChatClient client = await context.CreateChatClientAsync(new ChatTarget(ChatProvider.Ollama, "test"));
+        var options = new ChatOptions { AdditionalProperties = new() { ["ollama.think"] = true } };
+
+        if (stream)
+        {
+            var updates = new List<ChatResponseUpdate>();
+            await foreach (var update in client.GetStreamingResponseAsync(TestServer.Messages, options))
+                updates.Add(update);
+
+            Assert.Collection(updates,
+                first =>
+                {
+                    Assert.True(string.IsNullOrEmpty(first.Text));
+                    Assert.Equal("First", Assert.IsType<TextReasoningContent>(Assert.Single(first.Contents)).Text);
+                },
+                second => Assert.Equal(" step", Assert.IsType<TextReasoningContent>(Assert.Single(second.Contents)).Text),
+                last => Assert.Equal("Answer", Assert.IsType<TextContent>(Assert.Single(last.Contents)).Text));
+        }
+        else
+        {
+            ChatResponse response = await client.GetResponseAsync(TestServer.Messages, options);
+            Assert.Equal("Answer", response.Text);
+            var reasoning = Assert.Single(Assert.Single(response.Messages).Contents.OfType<TextReasoningContent>());
+            Assert.Equal("First step", reasoning.Text);
+        }
+
+        Assert.True(Assert.Single(server.Requests).Json().GetProperty("think").GetBoolean());
+    }
+
     [Fact]
     public async Task Two_explicit_hosts_are_kept_distinct_and_discovery_never_generates()
     {

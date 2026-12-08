@@ -122,6 +122,8 @@ public sealed class RerankTests
 
         Assert.Empty(await client.RerankAsync(Query, []));
         Assert.Equal(OdAiErrorKind.InvalidConfiguration,
+            (await Assert.ThrowsAsync<OdAiException>(() => client.RerankAsync(Query, null!))).Kind);
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration,
             (await Assert.ThrowsAsync<OdAiException>(() => client.RerankAsync(Query, Candidates, 0))).Kind);
         Assert.Equal(OdAiErrorKind.InvalidConfiguration,
             (await Assert.ThrowsAsync<OdAiException>(() => client.RerankAsync(Query, [Candidates[0], Candidates[0]]))).Kind);

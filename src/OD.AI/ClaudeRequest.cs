@@ -18,9 +18,8 @@ internal sealed record ClaudeRequest(JsonContent Content, JsonElement? Schema, I
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    internal static ChatCapabilities Describe(string model)
+    internal static ChatCapabilities Describe(string model, CapabilityAssessment route)
     {
-        var route = new CapabilityAssessment(CapabilityStatus.Supported, "Official Anthropic Messages and Models routes. Account access is not probed.");
         var unsupported = new CapabilityAssessment(CapabilityStatus.Unsupported, "Advanced chat in OD.AI is qualified for Claude Sonnet 5.5 and Haiku 5.5.");
         var advanced = IsQualified(model)
             ? new CapabilityAssessment(CapabilityStatus.Supported, "Qualified on Claude Messages with complete responses.")

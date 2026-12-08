@@ -62,7 +62,8 @@ internal static class OllamaRequestOptions
         if (options.ModelId is not null && !string.Equals(options.ModelId, model, StringComparison.Ordinal))
             throw InvalidOptions("Acquire a new client to use a different model.");
 
-        if (options.Tools is { Count: > 0 } || options.ResponseFormat is ChatResponseFormatJson ||
+        if (options.Tools is { Count: > 0 } || options.ToolMode is not null ||
+            options.AllowMultipleToolCalls == true || options.ResponseFormat is ChatResponseFormatJson ||
             options.ConversationId is not null || options.ContinuationToken is not null ||
             options.AllowBackgroundResponses == true || options.RawRepresentationFactory is not null ||
             options.Reasoning is not null || options.Seed is not null ||

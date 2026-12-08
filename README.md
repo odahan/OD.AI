@@ -41,7 +41,7 @@ The [full sample catalog](samples/README.md) includes run commands and prerequis
 
 ## Developer guide and license
 
-Open the [bilingual HTML developer guide](Docs/DeveloperGuide.html) from a local clone to switch between English and French. OD.AI is free for noncommercial use. Commercial use requires prior written permission from the author. See the [license](LICENSE).
+The [developer guide index](Docs/DeveloperGuide.html) links to the current package guides and the bilingual guide archived with the first release. OD.AI is free for noncommercial use. Commercial use requires prior written permission from the author. See the [license](LICENSE).
 
 ## Build and test
 
@@ -51,5 +51,22 @@ Use Windows with the .NET 10 SDK to build and test the full solution, which incl
 dotnet build OD.AI.slnx -m:1
 dotnet test OD.AI.slnx -m:1
 ```
+
+The [Windows CI workflow](.github/workflows/ci.yml) builds in Release with warnings treated as errors and runs the test suites. Update the shared release version in [Directory.Build.props](Directory.Build.props) and dependency versions in [Directory.Packages.props](Directory.Packages.props).
+
+## Code coverage
+
+The Windows CI workflow publishes the combined HTML and Cobertura XML reports for OD.AI and OD.AI.Wpf as the `code-coverage` artifact. The measurement excludes generated `.g.cs` and `.g.i.cs` files and has no minimum threshold.
+
+To generate the same reports locally from the repository root, run these commands in PowerShell.
+
+```powershell
+dotnet tool restore
+$coverageRun = "artifacts/coverage/local-$(Get-Date -Format yyyyMMdd-HHmmss)"
+dotnet test OD.AI.slnx -m:1 --configuration Release --settings tests/coverage.runsettings --collect "XPlat Code Coverage" --results-directory "$coverageRun/results"
+dotnet reportgenerator "-reports:$coverageRun/results/**/coverage.cobertura.xml" "-targetdir:$coverageRun/report" "-reporttypes:Html;Cobertura;TextSummary"
+```
+
+Open `report/index.html` inside the run directory to see line and branch coverage by assembly and file.
 
 Before working on a project lot, read the [S.A.W. bootstrap](SAW-BOOTSTRAP.md).

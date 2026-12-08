@@ -147,7 +147,7 @@ dotnet run --project samples/Chat.Basic -- "<installed-ollama-model>"
 ## Complete applications
 
 - [OllamaCli](OllamaCli/Program.cs) — A complete command-line Ollama client with cancellation and error handling.
-- [GraniteTranslate](GraniteTranslate/Program.cs) — Translates an English example into French when run without arguments. Supply text as an argument or through standard input to translate from French to English, or pass `--to-french` for English input.
+- [GraniteTranslate](GraniteTranslate/Program.cs) — Translates a built-in English example into French when run without arguments. Supply text as an argument to translate from French to English, or pass `--to-french` for English input. To read piped text, run `dotnet run --project samples/GraniteTranslate -- --stdin` from the repository root.
 
 ## Qualification
 

@@ -22,6 +22,33 @@ public sealed class EmbeddingTests
     private const string OllamaBatch = """{"model":"local-embed","embeddings":[[1,2],[3,4]],"prompt_eval_count":6}""";
     private const string OpenAiBatch = """{"model":"text-embedding-3-small","data":[{"index":1,"embedding":[3,4,5]},{"index":0,"embedding":[0,1,2]}],"usage":{"prompt_tokens":4,"total_tokens":4}}""";
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Json_embedding_response_is_bounded_at_the_configured_size(int bytesOverLimit)
+    {
+        using var body = new PausedStream(OllamaBatch, "");
+        body.Continue.SetResult();
+        var server = new TestServer { Reply = (_, _) => Task.FromResult(TestServer.Stream(body)) };
+        await using var context = await server.OpenAsync(new OdAiOptions
+        {
+            MaxResponseBytes = System.Text.Encoding.UTF8.GetByteCount(OllamaBatch) - bytesOverLimit
+        });
+        var generator = await context.CreateEmbeddingGeneratorAsync(Ollama);
+        await using var owner = (IAsyncDisposable)generator;
+
+        if (bytesOverLimit == 0)
+        {
+            Assert.Equal(2, (await generator.GenerateAsync(Inputs)).Count);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<OdAiException>(() => generator.GenerateAsync(Inputs));
+            Assert.Equal(OdAiErrorKind.InvalidResponse, error.Kind);
+            Assert.Contains("size limit", error.Message);
+        }
+    }
+
     [Fact]
     public async Task Distinct_generators_keep_their_routes_models_and_dimensions_in_parallel()
     {
@@ -104,6 +131,8 @@ public sealed class EmbeddingTests
 
         using var generator = await context.CreateEmbeddingGeneratorAsync(Ollama);
         Assert.Empty(await generator.GenerateAsync([]));
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration,
+            (await Assert.ThrowsAsync<OdAiException>(() => generator.GenerateAsync(null!))).Kind);
         foreach (EmbeddingGenerationOptions options in new EmbeddingGenerationOptions[]
                  { new() { ModelId = "another" }, new() { AdditionalProperties = new() { ["truncate"] = true } } })
         {
@@ -112,6 +141,49 @@ public sealed class EmbeddingTests
         }
         await Assert.ThrowsAsync<OdAiException>(() => generator.GenerateAsync(["valid", " "]));
         await Assert.ThrowsAsync<OdAiException>(() => generator.GenerateAsync([null!]));
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task Missing_embedding_target_reports_invalid_configuration()
+    {
+        var server = new TestServer();
+        await using var context = await server.OpenAsync();
+
+        foreach (Func<Task> operation in new Func<Task>[]
+        {
+            () => OdAi.CreateEmbeddingGeneratorAsync(null!),
+            () => context.CreateEmbeddingGeneratorAsync(null!),
+            () => context.GetEmbeddingCapabilityAsync(null!)
+        })
+        {
+            var error = await Assert.ThrowsAsync<OdAiException>(operation);
+            Assert.Equal(OdAiErrorKind.InvalidConfiguration, error.Kind);
+        }
+
+        Assert.Empty(server.Requests);
+    }
+
+    [Theory]
+    [InlineData(ChatAuthentication.None, null)]
+    [InlineData(ChatAuthentication.ApiKey, "fixture-key")]
+    public async Task Claude_embeddings_are_rejected_before_target_resolution(
+        ChatAuthentication authentication, string? credentialReference)
+    {
+        var server = new TestServer();
+        await using var context = await server.OpenAsync(new()
+        {
+            CredentialResolver = (_, _) => throw new InvalidOperationException("Claude embeddings must not resolve a key.")
+        });
+        var target = new EmbeddingTarget(ChatProvider.Claude, "claude-sonnet-5-5")
+        {
+            Authentication = authentication,
+            CredentialReference = credentialReference
+        };
+
+        Assert.Equal(CapabilityStatus.Unsupported, (await context.GetEmbeddingCapabilityAsync(target)).Status);
+        var error = await Assert.ThrowsAsync<OdAiException>(() => context.CreateEmbeddingGeneratorAsync(target));
+        Assert.Equal(OdAiErrorKind.CapabilityUnsupported, error.Kind);
         Assert.Empty(server.Requests);
     }
 

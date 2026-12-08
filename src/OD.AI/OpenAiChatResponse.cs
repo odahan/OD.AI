@@ -27,13 +27,14 @@ internal sealed class OpenAiChatResponse(string model, JsonElement? responseSche
             ModelId = String(root, "model") ?? model
         };
 
-        bool hasUsage = ReadUsage(root, update, "prompt_tokens", "completion_tokens");
+        ReadUsage(root, update, "prompt_tokens", "completion_tokens");
         if (!TryProperty(root, "choices", out var choices) || choices.ValueKind != JsonValueKind.Array)
             throw Invalid();
 
         if (choices.GetArrayLength() == 0)
         {
-            if (streaming && hasUsage)
+            if (streaming && (!root.TryGetProperty("usage", out var usage) ||
+                usage.ValueKind is JsonValueKind.Null or JsonValueKind.Object))
                 return update;
             throw Invalid();
         }
@@ -128,6 +129,9 @@ internal sealed class OpenAiChatResponse(string model, JsonElement? responseSche
                 yield return data;
             }
         }
+
+        if (payload.Length > 0)
+            yield return payload.ToString();
     }
 
     internal static bool ReadUsage(JsonElement root, ChatResponseUpdate update, string inputField, string outputField)

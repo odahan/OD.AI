@@ -6,6 +6,12 @@ namespace OD.AI.Wpf;
 /// <summary>Edits an explicit persistent chat profile for an application-owned context.</summary>
 public sealed partial class ChatProfileEditorViewModel : ObservableObject
 {
+    private static readonly IReadOnlyList<ChatAuthentication> Anonymous = Array.AsReadOnly(new[] { ChatAuthentication.None });
+    private static readonly IReadOnlyList<ChatAuthentication> ApiKey = Array.AsReadOnly(new[] { ChatAuthentication.ApiKey });
+    private static readonly IReadOnlyList<ChatAuthentication> Account = Array.AsReadOnly(new[] { ChatAuthentication.AccountSession });
+    private static readonly IReadOnlyList<ChatAuthentication> Compatible =
+        Array.AsReadOnly(new[] { ChatAuthentication.None, ChatAuthentication.ApiKey });
+
     private readonly OdAiContext _context;
     private ChatProfile? _loaded;
     private CancellationTokenSource? _active;
@@ -13,16 +19,16 @@ public sealed partial class ChatProfileEditorViewModel : ObservableObject
     /// <summary>Creates an editor for the providers enabled by the host.</summary>
     public ChatProfileEditorViewModel(OdAiContext context, IEnumerable<ChatProvider> providers)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(providers);
+        if (context is null)
+            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Supply an OD.AI context for the profile editor.");
+        if (providers is null)
+            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Supply the providers for the profile editor.");
         _context = context;
         ChatProvider[] requested = providers.Distinct().ToArray();
         if (requested.Length == 0 || requested.Any(provider => !Enum.IsDefined(provider)))
-            throw new ArgumentException("Select at least one supported provider.", nameof(providers));
+            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Select at least one supported provider.");
 
         Providers = Array.AsReadOnly(requested.Where(provider => provider != ChatProvider.ChatGptAccount || context.IsChatGptAccountEnabled).ToArray());
-        Authentications = Array.AsReadOnly(Enum.GetValues<ChatAuthentication>().Where(authentication =>
-            authentication != ChatAuthentication.AccountSession || Providers.Contains(ChatProvider.ChatGptAccount)).ToArray());
         if (Providers.Count > 0)
             Provider = Providers[0];
         LoadCommand = new AsyncRelayCommand(token => RunAsync(LoadAsync, token), CanStart);
@@ -36,7 +42,13 @@ public sealed partial class ChatProfileEditorViewModel : ObservableObject
     public IReadOnlyList<ChatProvider> Providers { get; }
 
     /// <summary>Gets the supported authentication choices.</summary>
-    public IReadOnlyList<ChatAuthentication> Authentications { get; }
+    public IReadOnlyList<ChatAuthentication> Authentications => Provider switch
+    {
+        ChatProvider.Ollama => Anonymous,
+        ChatProvider.ChatGptAccount => Account,
+        ChatProvider.OpenAiCompatible => Compatible,
+        _ => ApiKey
+    };
 
     /// <summary>Gets the command that recalls a persistent alias.</summary>
     public IAsyncRelayCommand LoadCommand { get; }
@@ -90,12 +102,8 @@ public sealed partial class ChatProfileEditorViewModel : ObservableObject
     partial void OnProviderChanged(ChatProvider value)
     {
         Models = [];
-        Authentication = value switch
-        {
-            ChatProvider.OpenAi or ChatProvider.Claude => ChatAuthentication.ApiKey,
-            ChatProvider.ChatGptAccount => ChatAuthentication.AccountSession,
-            _ => ChatAuthentication.None
-        };
+        OnPropertyChanged(nameof(Authentications));
+        Authentication = Authentications[0];
     }
 
     partial void OnEndpointChanged(string value) => Models = [];

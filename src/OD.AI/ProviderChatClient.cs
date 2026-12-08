@@ -114,7 +114,8 @@ internal sealed class ProviderChatClient : IChatClient, IAsyncDisposable
                     deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, shutdown);
                 }
 
-                ArgumentNullException.ThrowIfNull(messages);
+                if (messages is null)
+                    throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Supply the chat messages.");
                 deadline.Token.ThrowIfCancellationRequested();
                 deadline.CancelAfter(_target.Timeout);
                 reader = _transport.ReadChatAsync(messages, options, stream, deadline.Token).GetAsyncEnumerator();
@@ -198,7 +199,7 @@ internal sealed class ProviderChatClient : IChatClient, IAsyncDisposable
                     throw;
                 }
 
-                if (update.Contents.Count > 0 || ended)
+                if (update.Contents.Count > 0 || update.FinishReason is not null || ended)
                 {
                     yield return update;
                     await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);

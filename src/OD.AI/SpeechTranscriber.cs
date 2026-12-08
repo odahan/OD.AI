@@ -24,8 +24,7 @@ public sealed class SpeechTranscriber : IAsyncDisposable
     public Task<SpeechTranscript> TranscribeAsync(Stream audio, string? languageCode = null, CancellationToken cancellationToken = default) =>
         _transport.RunAsync(async token =>
         {
-            ArgumentNullException.ThrowIfNull(audio);
-            if (!audio.CanRead)
+            if (audio is null || !audio.CanRead)
                 throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Supply a readable audio stream.");
             if (languageCode is not null && (languageCode.Length is not (2 or 3) || !languageCode.All(char.IsAsciiLetter)))
                 throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Use a two- or three-letter language code.");

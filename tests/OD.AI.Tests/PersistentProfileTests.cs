@@ -11,6 +11,18 @@ public sealed class PersistentProfileTests : IDisposable
     private string FilePath => Path.Combine(_folder, "profiles.json");
 
     [Fact]
+    public async Task Invalid_store_path_and_null_target_report_invalid_configuration()
+    {
+        var invalidStore = new JsonChatProfileStore(null!);
+        var validStore = new JsonChatProfileStore(FilePath);
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration,
+            (await Assert.ThrowsAsync<OdAiException>(() => invalidStore.LoadAsync(Alias))).Kind);
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration,
+            (await Assert.ThrowsAsync<OdAiException>(() => validStore.SaveAsync(Alias, null!, null))).Kind);
+        Assert.False(Directory.Exists(_folder));
+    }
+
+    [Fact]
     public async Task Anonymous_memory_and_persistent_targets_use_separate_entry_points()
     {
         var server = new TestServer();
@@ -80,6 +92,8 @@ public sealed class PersistentProfileTests : IDisposable
     [Theory]
     [InlineData("""{"schemaVersion":0,"profiles":[]}""")]
     [InlineData("""{"schemaVersion":2,"profiles":[]}""")]
+    [InlineData("""{"schemaVersion":1,"profiles":[{"alias":"translation","revision":1,"model":"first","authentication":"None","timeoutTicks":10000}]}""")]
+    [InlineData("""{"schemaVersion":1,"profiles":[{"alias":"translation","revision":1,"model":"first","provider":"Ollama","timeoutTicks":10000}]}""")]
     [InlineData("""{"schemaVersion":1,"profiles":[{"alias":"translation","revision":1,"provider":"Ollama","model":"first","endpoint":"https://name:key@example.com","authentication":"None","timeoutTicks":10000}]}""")]
     [InlineData("malformed")]
     public async Task Invalid_or_unsupported_documents_are_preserved(string original)

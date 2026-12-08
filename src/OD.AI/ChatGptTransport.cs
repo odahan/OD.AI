@@ -25,8 +25,9 @@ internal sealed class ChatGptTransport(ResolvedTarget target, Func<HttpMessageHa
     /// <inheritdoc />
     public async Task<ModelCatalogue> GetModelCatalogueAsync(CancellationToken cancellationToken)
     {
-        string access = await session.GetAccessTokenAsync(target.CredentialReference!, cancellationToken).ConfigureAwait(false);
-        return await ReadCatalogueAsync(access, cancellationToken).ConfigureAwait(false);
+        var (_, catalogue) = await session.GetCatalogueAsync(target.CredentialReference!, refresh: true,
+            ReadCatalogueAsync, cancellationToken).ConfigureAwait(false);
+        return catalogue;
     }
 
     /// <inheritdoc />
@@ -34,8 +35,8 @@ internal sealed class ChatGptTransport(ResolvedTarget target, Func<HttpMessageHa
         bool stream, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         JsonObject body = BuildRequest(messages, options);
-        string access = await session.GetAccessTokenAsync(target.CredentialReference!, cancellationToken).ConfigureAwait(false);
-        ModelCatalogue catalogue = await ReadCatalogueAsync(access, cancellationToken).ConfigureAwait(false);
+        var (access, catalogue) = await session.GetCatalogueAsync(target.CredentialReference!, refresh: false,
+            ReadCatalogueAsync, cancellationToken).ConfigureAwait(false);
         if (!catalogue.Models.Contains(target.Model, StringComparer.Ordinal))
             throw new OdAiException(OdAiErrorKind.ModelNotFound, "The selected model is unavailable for this ChatGPT account.");
 
@@ -195,7 +196,8 @@ internal sealed class ChatGptTransport(ResolvedTarget target, Func<HttpMessageHa
         }
 
         string complete = final.Length == 0 ? deltas : final.ToString();
-        if (string.IsNullOrWhiteSpace(complete) || deltas.Length > 0 && complete != deltas)
+        if (string.IsNullOrWhiteSpace(complete) ||
+            deltas.Length > 0 && !complete.AsSpan().TrimEnd().SequenceEqual(deltas.AsSpan().TrimEnd()))
             throw OpenAiChatResponse.Invalid();
 
         var update = new ChatResponseUpdate(ChatRole.Assistant, stream && deltas.Length > 0 ? null : complete)

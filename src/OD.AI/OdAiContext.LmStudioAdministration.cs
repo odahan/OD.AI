@@ -27,7 +27,7 @@ public sealed partial class OdAiContext
                 CredentialReference = credentialReference,
                 RequestTimeout = requestTimeout ?? TimeSpan.FromSeconds(100)
             });
-            if (!resolved.Endpoint.AbsolutePath.EndsWith("/api/v1/", StringComparison.Ordinal))
+            if (!ProviderCapabilities.For(resolved.Provider).SupportsNativeLmStudio(resolved.Endpoint))
                 throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "The LM Studio administration API base must end in /api/v1/.");
 
             return Task.FromResult(new LmStudioModelAdministrator(resolved, authorize, _lmStudioMutations,

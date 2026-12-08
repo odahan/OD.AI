@@ -91,7 +91,7 @@ internal sealed class ProviderHttpClient : IAsyncDisposable
             {
                 deadline?.Dispose();
             }
-        });
+        }, cancellationToken);
 
     internal Task<JsonDocument> PostAsync<T>(T payload,
         Func<HttpResponseMessage, CancellationToken, Task<OdAiException>> classifyFailure, CancellationToken token) =>

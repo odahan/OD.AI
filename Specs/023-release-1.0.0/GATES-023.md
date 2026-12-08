@@ -29,6 +29,16 @@ Evidence: [Guide and package records](CANDIDATE-023.md#qualification).
 ## G-023-003 — Acceptance of the release candidate
 
 Type: HUMAN  
-Status: TO TEST  
-Defined at: 2026-11-26T23:50:31  
+Status: PASS
+
+Defined at: 2026-11-26T23:50:31
+
 Condition: REQ-023-004. The owner accepts the identified 1.0.0 candidate for public release.
+
+Validated at: 2026-11-26T23:58:55 (recorded in HISTORY).
+
+Validated by: Olivier Dahan.
+
+Evaluated result: [OD.AI 1.0.0 candidate at commit 661c1e9](CANDIDATE-023.md#release-acceptance).
+
+Comment: The owner authorized committing, tagging as V100, and pushing the qualified candidate to GitHub. [Recorded authorization](../../HISTORY.md#2026-11-26t235855--100-git-publication-authorized) · [Public V100 release](https://github.com/odahan/OD.AI/releases/tag/V100).

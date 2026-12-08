@@ -270,6 +270,67 @@ public sealed class ClaudeTests
     }
 
     [Theory]
+    [InlineData(0, """{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}""")]
+    [InlineData(1, """{"type":"content_block_start","index":0,"content_block":{"type":"tool_use"}}""")]
+    [InlineData(2, """{"type":"content_block_delta","index":0}""")]
+    [InlineData(2, """{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{}"}}""")]
+    [InlineData(3, """{"type":"content_block_stop","index":1}""")]
+    [InlineData(4, """{"type":"message_delta","delta":null}""")]
+    [InlineData(4, """{"type":"message_delta","delta":{"stop_reason":"tool_use"}}""")]
+    public async Task Invalid_stream_transitions_are_rejected_without_retry(int prefixLength, string invalidFrame)
+    {
+        var server = new TestServer { Reply = (_, _) =>
+            Task.FromResult(Sse([.. StreamEvents[..prefixLength], invalidFrame])) };
+        await using var context = await OpenAsync(server);
+        using IChatClient client = await context.CreateChatClientAsync(Target);
+
+        var error = await Assert.ThrowsAsync<OdAiException>(() =>
+            client.GetStreamingResponseAsync(TestServer.Messages).ToChatResponseAsync());
+        Assert.Equal(OdAiErrorKind.InvalidResponse, error.Kind);
+        AssertNativeRequest(Assert.Single(server.Requests), HttpMethod.Post, "/v1/messages");
+    }
+
+    [Theory]
+    [InlineData("max_tokens", """{"ok":true}""")]
+    [InlineData("end_turn", "")]
+    public async Task Structured_output_requires_nonempty_text_and_completed_turn(string stop, string text)
+    {
+        var server = new TestServer { Reply = (_, _) =>
+            Task.FromResult(TestServer.Json(Message(Sonnet, new { type = "text", text }, stop))) };
+        await using var context = await OpenAsync(server);
+        using IChatClient client = await context.CreateChatClientAsync(Target);
+        var options = new ChatOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(Parse(Schema), "result") };
+
+        var error = await Assert.ThrowsAsync<OdAiException>(() => client.GetResponseAsync(TestServer.Messages, options));
+        Assert.Equal(OdAiErrorKind.InvalidResponse, error.Kind);
+        Assert.Contains("did not complete a structured response", error.Message);
+        AssertNativeRequest(Assert.Single(server.Requests), HttpMethod.Post, "/v1/messages");
+    }
+
+    [Fact]
+    public async Task Thinking_stream_blocks_do_not_interrupt_visible_text_or_leak_into_updates()
+    {
+        var server = new TestServer { Reply = (_, _) => Task.FromResult(Sse(
+        [
+            StreamEvents[0],
+            """{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"fixture reasoning"}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"fixture signature"}}""",
+            StreamEvents[3],
+            """{"type":"content_block_start","index":1,"content_block":{"type":"text","text":"Hello"}}""",
+            """{"type":"content_block_stop","index":1}""",
+            .. StreamEvents[4..]
+        ])) };
+        await using var context = await OpenAsync(server);
+        using IChatClient client = await context.CreateChatClientAsync(Target);
+
+        ChatResponse result = await client.GetStreamingResponseAsync(TestServer.Messages).ToChatResponseAsync();
+        Assert.Equal("Hello", result.Text);
+        Assert.Equal(ChatFinishReason.Stop, result.FinishReason);
+        Assert.DoesNotContain(result.Messages.SelectMany(message => message.Contents), content => content is TextReasoningContent);
+    }
+
+    [Theory]
     [InlineData(Sonnet, "png", "image/png")]
     [InlineData(Haiku, "jpeg", "image/jpeg")]
     public async Task Qualified_models_accept_image_pdf_and_validate_structured_output(string model, string extension, string mediaType)

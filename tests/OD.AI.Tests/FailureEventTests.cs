@@ -9,6 +9,74 @@ namespace OD.AI.Tests;
 public sealed class FailureEventTests
 {
     [Fact]
+    public async Task Invalid_context_options_report_invalid_configuration()
+    {
+        var server = new TestServer();
+        foreach (OdAiOptions options in new OdAiOptions[]
+        {
+            new() { MaxResponseBytes = 0 },
+            new() { EventCapacity = 0, EventSink = (_, _) => ValueTask.CompletedTask },
+            new() { IsAppOpenSource = true, ChatGptAccount = new("Fixture app", null!) }
+        })
+        {
+            var error = await Assert.ThrowsAsync<OdAiException>(() => server.OpenAsync(options));
+            Assert.Equal(OdAiErrorKind.InvalidConfiguration, error.Kind);
+        }
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task Null_chat_messages_report_invalid_configuration_without_sending()
+    {
+        var server = new TestServer();
+        await using var context = await server.OpenAsync();
+        using IChatClient client = await context.CreateChatClientAsync(new ChatTarget(ChatProvider.Ollama, "fixture"));
+
+        var error = await Assert.ThrowsAsync<OdAiException>(() =>
+            client.GetResponseAsync((IEnumerable<ChatMessage>)null!));
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration, error.Kind);
+        Assert.Empty(server.Requests);
+    }
+
+    [Theory]
+    [InlineData(OdAiOperation.CheckEmbeddingCapability)]
+    [InlineData(OdAiOperation.Decide)]
+    [InlineData(OdAiOperation.GenerateEmbeddings)]
+    public async Task Precancelled_operations_skip_the_scheduled_work(OdAiOperation operation)
+    {
+        var trace = new ConcurrentQueue<OdAiEvent>();
+        var server = new TestServer();
+        var target = new EmbeddingTarget(ChatProvider.Ollama, "fixture");
+        var token = new CancellationToken(canceled: true);
+        await using (var context = await server.OpenAsync(new()
+        {
+            EventSink = (item, _) =>
+            {
+                trace.Enqueue(item);
+                return ValueTask.CompletedTask;
+            }
+        }))
+        {
+            await using var decision = await context.CreateDecisionClientAsync(new ChatTarget(ChatProvider.Ollama, "fixture"));
+            var embeddings = await context.CreateEmbeddingGeneratorAsync(target);
+            await using var generatorOwner = (IAsyncDisposable)embeddings;
+            Task pending = operation switch
+            {
+                OdAiOperation.CheckEmbeddingCapability => context.GetEmbeddingCapabilityAsync(target, token),
+                OdAiOperation.Decide => decision.AskBinaryAsync("Fixture state.", "Is this a fixture?", token),
+                OdAiOperation.GenerateEmbeddings => embeddings.GenerateAsync(["Fixture input."], cancellationToken: token),
+                _ => throw new ArgumentOutOfRangeException(nameof(operation))
+            };
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+            Assert.True(pending.IsCanceled);
+        }
+
+        Assert.DoesNotContain(trace, item => item.Operation == operation);
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
     public async Task Each_interrupted_request_has_exactly_one_terminal_event()
     {
         var trace = new ConcurrentQueue<OdAiEvent>();

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -61,13 +62,16 @@ public sealed class ChatGptAccountTests
         Assert.Equal("Hello", (await ollama.GetResponseAsync(TestServer.Messages)).Text);
     }
 
-    [Fact]
-    public async Task Catalogue_and_both_chat_entry_points_use_only_the_selected_account_and_terminal_result()
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task Catalogue_and_both_chat_entry_points_use_only_the_selected_account_and_terminal_result(string trailingSpace)
     {
         var vault = new Vault();
         vault.Seed("Fixture app", Reference);
+        string terminal = Completed.Replace("\"text\":\"Hello\"", $"\"text\":\"Hello{trailingSpace}\"", StringComparison.Ordinal);
         var server = new TestServer { Reply = (request, _) => Task.FromResult(request.Method == HttpMethod.Get
-            ? TestServer.Json(Catalogue) : EventStream(Delta, Completed)) };
+            ? TestServer.Json(Catalogue) : EventStream(Delta, terminal)) };
         await using OdAiContext context = await server.OpenAsync(Options(vault));
         Assert.True(context.IsChatGptAccountEnabled);
         using IChatClient client = await context.CreateChatClientAsync(Target);
@@ -76,14 +80,15 @@ public sealed class ChatGptAccountTests
         Assert.Equal("fixture", Assert.Single(list.Models));
         Assert.Equal("Fixture Model", list.DisplayNames!["fixture"]);
         var messages = new ChatMessage[] { new(ChatRole.System, "Be short."), new(ChatRole.User, "Synthetic input.") };
-        Assert.Equal("Hello", (await client.GetResponseAsync(messages)).Text);
+        Assert.Equal("Hello" + trailingSpace, (await client.GetResponseAsync(messages)).Text);
         Assert.Equal("Hello", (await client.GetStreamingResponseAsync(messages).ToChatResponseAsync()).Text);
         ChatSessionSnapshot statistics = client.GetService<ChatSessionStatistics>()!.GetSnapshot();
         Assert.Equal(2, statistics.CompletedCalls);
         Assert.Equal(new ChatTokenStatistics(16m, 2), statistics.InputTokens);
         Assert.Equal(new ChatTokenStatistics(4m, 2), statistics.OutputTokens);
         Assert.Equal(new ChatTokenStatistics(20m, 2), statistics.TotalTokens);
-        Assert.Equal(5, server.Requests.Count);
+        Assert.Equal(3, server.Requests.Count);
+        Assert.Single(server.Requests, request => request.Method == HttpMethod.Get);
         Assert.All(server.Requests, request =>
         {
             Assert.Equal("api.openai.com", request.Uri.Host);
@@ -101,6 +106,134 @@ public sealed class ChatGptAccountTests
             Assert.Equal("Be short.", body.GetProperty("instructions").GetString());
             Assert.Equal("user", body.GetProperty("input")[0].GetProperty("role").GetString());
         });
+    }
+
+    [Fact]
+    public async Task Concurrent_clients_share_a_cold_catalogue_and_explicit_discovery_refreshes_it()
+    {
+        var vault = new Vault();
+        vault.Seed("Fixture app", Reference);
+        var catalogueStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCatalogue = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var server = new TestServer
+        {
+            Reply = async (request, token) =>
+            {
+                if (request.Method == HttpMethod.Post)
+                    return EventStream(Delta, Completed);
+
+                catalogueStarted.TrySetResult();
+                await releaseCatalogue.Task.WaitAsync(token);
+                return TestServer.Json(Catalogue);
+            }
+        };
+        await using OdAiContext context = await server.OpenAsync(Options(vault));
+        using IChatClient first = await context.CreateChatClientAsync(Target);
+        using IChatClient second = await context.CreateChatClientAsync(Target);
+        Task<ChatResponse> one = first.GetResponseAsync(TestServer.Messages, cancellationToken: deadline.Token);
+        await catalogueStarted.Task.WaitAsync(deadline.Token);
+        Task<ChatResponse> two = second.GetResponseAsync(TestServer.Messages, cancellationToken: deadline.Token);
+        releaseCatalogue.SetResult();
+
+        Assert.All(await Task.WhenAll(one, two), response => Assert.Equal("Hello", response.Text));
+        Assert.Single(server.Requests, request => request.Method == HttpMethod.Get);
+
+        server.Reply = (_, _) => Task.FromResult(TestServer.Json("""{"models":[]}"""));
+        Assert.Empty((await context.GetModelCatalogueAsync(Target, deadline.Token)).Models);
+        var error = await Assert.ThrowsAsync<OdAiException>(() => first.GetResponseAsync(TestServer.Messages));
+        Assert.Equal(OdAiErrorKind.ModelNotFound, error.Kind);
+        Assert.Equal(2, server.Requests.Count(request => request.Method == HttpMethod.Get));
+        Assert.Equal(2, server.Requests.Count(request => request.Method == HttpMethod.Post));
+    }
+
+    [Fact]
+    public async Task Registrations_and_rotated_tokens_do_not_reuse_an_old_catalogue()
+    {
+        const string otherReference = "other-fixture-account";
+        const string application = "Fixture app";
+        var vault = new Vault();
+        vault.Seed(application, Reference);
+        vault.Seed(application, otherReference);
+        string currentCatalogue = Catalogue;
+        var server = new TestServer { Reply = (request, _) => Task.FromResult(request.Method == HttpMethod.Get
+            ? TestServer.Json(currentCatalogue) : EventStream(Delta, Completed)) };
+        await using OdAiContext context = await server.OpenAsync(Options(vault));
+        using IChatClient first = await context.CreateChatClientAsync(Target);
+        using IChatClient second = await context.CreateChatClientAsync(Target with { CredentialReference = otherReference });
+        Assert.Equal("Hello", (await first.GetResponseAsync(TestServer.Messages)).Text);
+
+        currentCatalogue = """{"models":[]}""";
+        var unavailable = await Assert.ThrowsAsync<OdAiException>(() => second.GetResponseAsync(TestServer.Messages));
+        Assert.Equal(OdAiErrorKind.ModelNotFound, unavailable.Kind);
+        Assert.Equal("Hello", (await first.GetResponseAsync(TestServer.Messages)).Text);
+
+        JsonObject rotated = JsonNode.Parse(vault.Read(application, Reference)!)!.AsObject();
+        rotated["access_token"] = "synthetic-new-token";
+        vault.Write(application, Reference, rotated.ToJsonString());
+
+        var removed = await Assert.ThrowsAsync<OdAiException>(() => first.GetResponseAsync(TestServer.Messages));
+        Assert.Equal(OdAiErrorKind.ModelNotFound, removed.Kind);
+        Assert.Equal(3, server.Requests.Count(request => request.Method == HttpMethod.Get));
+        Assert.Equal(2, server.Requests.Count(request => request.Method == HttpMethod.Post));
+        Assert.Equal("Bearer synthetic-new-token", server.Requests.Last().Authorization);
+    }
+
+    [Fact]
+    public async Task Disabled_account_targets_still_report_unsupported_capabilities()
+    {
+        var server = new TestServer();
+        await using OdAiContext context = await server.OpenAsync(new OdAiOptions { ProfileStore = new ImportedProfileStore(Target) });
+        var embeddings = new EmbeddingTarget(Target.Provider, Target.Model)
+        {
+            Authentication = Target.Authentication,
+            CredentialReference = Target.CredentialReference
+        };
+        CapabilityAssessment[] capabilities = await Task.WhenAll(
+            context.GetSpeechCapabilityAsync(Target), context.GetDecisionCapabilityAsync(Target),
+            context.GetRerankCapabilityAsync(Target), context.GetImageGenerationCapabilityAsync(Target),
+            context.GetEmbeddingCapabilityAsync(embeddings));
+        Assert.All(capabilities, item => Assert.Equal(CapabilityStatus.Unsupported, item.Status));
+
+        foreach (Func<Task> acquire in new Func<Task>[]
+        {
+            () => context.CreateSpeechTranscriberFromStoreAsync("imported"),
+            () => context.CreateSpeechSynthesizerFromStoreAsync("imported"),
+            () => context.CreateDecisionClientFromStoreAsync("imported"),
+            () => context.CreateRerankClientFromStoreAsync("imported"),
+            () => context.CreateImageGenerationClientFromStoreAsync("imported"),
+            () => context.CreateEmbeddingGeneratorAsync(embeddings)
+        })
+        {
+            var error = await Assert.ThrowsAsync<OdAiException>(acquire);
+            Assert.Equal(OdAiErrorKind.CapabilityUnsupported, error.Kind);
+        }
+
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task Loopback_rejects_malformed_callback_and_accepts_the_next_request()
+    {
+        using var callback = new ChatGptLoopbackCallback();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var redirect = new Uri(callback.RedirectUri);
+        Task<Uri> pending = callback.ReceiveAsync(deadline.Token);
+
+        using (var connection = new TcpClient())
+        {
+            await connection.ConnectAsync(redirect.Host, redirect.Port, deadline.Token);
+            using NetworkStream stream = connection.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                $"GET {redirect.AbsolutePath}?state=%zz HTTP/1.1\r\nHost: {redirect.Authority}\r\n\r\n"), deadline.Token);
+            using var reader = new StreamReader(stream);
+            Assert.StartsWith("HTTP/1.1 400 ", await reader.ReadLineAsync(deadline.Token));
+        }
+
+        using var browser = new HttpClient(new HttpClientHandler { UseProxy = false });
+        using var response = await browser.GetAsync(callback.RedirectUri + "?state=fixture", deadline.Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("?state=fixture", (await pending).Query);
     }
 
     [Fact]
@@ -399,6 +532,31 @@ public sealed class ChatGptAccountTests
     }
 
     [Theory]
+    [InlineData("""{"revocation_endpoint":"https://other.invalid/revoke"}""")]
+    [InlineData("""{"revocation_endpoint":"https://auth.openai.com/revoke?unexpected=1"}""")]
+    [InlineData("invalid metadata")]
+    [InlineData(null)]
+    public async Task Sign_out_clears_local_session_without_posting_to_unusable_revocation_endpoint(string? metadata)
+    {
+        var vault = new Vault();
+        vault.Seed("Fixture app", Reference);
+        var server = new TestServer
+        {
+            Reply = (_, _) => metadata is null
+                ? Task.FromException<HttpResponseMessage>(new HttpRequestException("Fixture connection closed."))
+                : Task.FromResult(TestServer.Json(metadata))
+        };
+        await using OdAiContext context = await server.OpenAsync(Options(vault));
+
+        Assert.False(await context.SignOutOfChatGptAsync(Reference));
+        Assert.Equal(ChatGptAccountStatus.Disconnected, await context.GetChatGptAccountStatusAsync(Reference));
+        var request = Assert.Single(server.Requests);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal("/.well-known/openid-configuration", request.Uri.AbsolutePath);
+        Assert.Null(request.Body);
+    }
+
+    [Theory]
     [InlineData("wrong", "fixture-subject")]
     [InlineData("matching", "other-subject")]
     public async Task Failed_reauthorization_preserves_the_prior_record(string callbackState, string subject)
@@ -432,10 +590,12 @@ public sealed class ChatGptAccountTests
         Assert.Equal(callbackState == "matching" ? 2 : 0, server.Requests.Count);
     }
 
-    [Fact]
-    public async Task First_registration_uses_issued_client_id_and_signed_nonce_and_preserves_denied_consent()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task First_registration_uses_issued_client_id_and_signed_nonce_and_preserves_denied_consent(bool globalLease)
     {
-        var vault = new Vault();
+        var vault = new Vault(globalLease: globalLease);
         using var key = RSA.Create(2048);
         string? nonce = null;
         string? challenge = null;
@@ -455,7 +615,8 @@ public sealed class ChatGptAccountTests
             response.EnsureSuccessStatusCode();
         });
         await using OdAiContext context = await server.OpenAsync(options);
-        Assert.Equal(ChatGptAccountStatus.PermissionRequired, await context.SignInWithChatGptAsync(Reference));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Assert.Equal(ChatGptAccountStatus.PermissionRequired, await context.SignInWithChatGptAsync(Reference, deadline.Token));
         Assert.Equal(ChatGptAccountStatus.PermissionRequired, await context.GetChatGptAccountStatusAsync(Reference));
         await Assert.ThrowsAsync<OdAiException>(() => context.GetModelCatalogueAsync(Target));
         Assert.Equal(2, server.Requests.Count);
@@ -632,7 +793,7 @@ public sealed class ChatGptAccountTests
         }) }.ToJsonString());
     }
 
-    private sealed class Vault(Vault.Backend? storage = null) : IChatGptAccountVault
+    private sealed class Vault(Vault.Backend? storage = null, bool globalLease = false) : IChatGptAccountVault
     {
         private int _accesses;
         internal Backend Storage { get; } = storage ?? new();
@@ -643,7 +804,8 @@ public sealed class ChatGptAccountTests
         public async ValueTask<IAsyncDisposable> AcquireLeaseAsync(string applicationName, string? reference, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _accesses);
-            SemaphoreSlim gate = Storage.Gates.GetOrAdd((applicationName, reference), static _ => new SemaphoreSlim(1));
+            var key = globalLease ? (string.Empty, null) : (applicationName, reference);
+            SemaphoreSlim gate = Storage.Gates.GetOrAdd(key, static _ => new SemaphoreSlim(1));
             Task acquired = gate.WaitAsync(cancellationToken);
             if (!acquired.IsCompleted)
                 LeaseContended.TrySetResult();

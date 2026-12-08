@@ -2,6 +2,12 @@
 
 A .NET 10 Windows WPF editor for an OD.AI persistent profile store. Open it on the host's WPF dispatcher. Keep the context alive until the editor closes.
 
+Install the package in your WPF application project.
+
+```shell
+dotnet add package OD.AI.Wpf
+```
+
 ```csharp
 using OD.AI;
 using OD.AI.Wpf;

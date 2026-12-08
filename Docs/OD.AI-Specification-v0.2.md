@@ -1,10 +1,12 @@
 # OD.AI — Consolidated Specification v0.2
 
+> **Historical design baseline, recorded on November 26, 2026.** This document records the design context for the initial lots. For the shipped API, provider coverage, and current release status, see the [developer guide](DeveloperGuide.html), [release notes](../RELEASE-NOTES.md), and [project status](../STATUS.md).
+
 Autonomous scope according to D-005 and first distribution base defined by D-006. The decisions and qualifications of each lot are recorded in the [ledger](../LEDGER.md) and the [status](../STATUS.md).
 
 ## 1. Product and integration
 
-OD.AI provides .NET hosts with an inference and configuration layer that encapsulates providers. The core targets .NET 10. It exposes `Microsoft.Extensions.AI.IChatClient` for chat, then `IEmbeddingGenerator` for vectorization. Two public packages are planned, `OD.AI` and `OD.AI.Wpf`. Tested versions and dependencies are attached to each delivery. The core is usable without WPF, without MAF and without DI container. The host can integrate MAF, inject services and use WPF controls based on its needs.
+OD.AI provides .NET hosts with an inference and configuration layer that encapsulates providers. The core targets .NET 10. It exposes `Microsoft.Extensions.AI.IChatClient` for chat, then `IEmbeddingGenerator` for vectorization. The baseline defined two public packages, `OD.AI` and `OD.AI.Wpf`. Tested versions and dependencies are attached to each delivery. The core is usable without WPF, without MAF and without DI container. The host can integrate MAF, inject services and use WPF controls based on its needs.
 
 The API reads the same way for a utility without permanent configuration and for an advanced host. An immediate target suffices to acquire a client in one instruction, including release. Example of work signature from UC-01.
 
@@ -45,6 +47,8 @@ A cancellation, a timeout, and a remote error must remain identifiable. A flow s
 | Claude (Anthropic) | Native target with API key, model catalog, full chat, and streaming via Messages. Advanced capabilities are qualified by model in LOT-021. |
 | Sign in with ChatGPT | Distinct provider, host-activated. The non open source declaration disables the provider at the core level. The proposed configuration name is `IsAppOpenSource`, with `false` proposed by default. The declared eligible mode requires a specific application registration and effective user authorization. |
 | TypeSafe and Ollama System One | Decision guided by a dedicated route. Qualification by endpoint, access, and model, including Jev at TypeSafe. |
+| Cohere | API-key access to reranking. Qualification is recorded in LOT-017. |
+| ElevenLabs | API-key access to transcription and speech synthesis. Qualification is recorded in LOT-018. |
 | LM Studio | Generic chat via compatible mode after qualification. Native administration in a dedicated lot on verified versions and capabilities. |
 
 Validate destination, URI schema, and authentication before exchange. HTTP loopback is authorized for a local engine. Private and secret-less HTTP usage requires explicit host agreement. Cloud or remote connections with secrets use HTTPS and normal certificate validation. A redirection must not transmit secrets to another origin. The core shares no credentials between applications or access modes.
@@ -71,7 +75,7 @@ The project's dedicated programs exercise OD.AI contracts, profiles, and provide
 
 The WPF editor exposes authorized providers, models, and applicable options. Tests verify focus, keyboard, validation, errors, and saving on dedicated data. Business interface decisions fall under the consumer's responsibility.
 
-The first distribution core includes already validated capabilities and lots 015 to 020. Each added capability has at least one qualified provider path, with an availability matrix, documented limits, and a dedicated example. The choice of .NET abstractions for audio and image is validated for the delivered versions. Image editing, music generation, sound effects, and real-time audio fall under subsequent extensions.
+The first distribution scope includes already validated capabilities, lots 015 to 020 under D-006, and the native Claude connector in LOT-021 under D-007. Each added capability has at least one qualified provider path, with an availability matrix, documented limits, and a dedicated example. The choice of .NET abstractions for audio and image is validated for the delivered versions. Image editing, music generation, sound effects, and real-time audio fall under subsequent extensions.
 
 NuGet qualification verifies installation on an isolated feed, dependencies, documented capabilities, footprints, and recovery. A publication and rollback procedure accompanies the candidate. Each consumer project organizes its own adoption and its own delivery.
 
@@ -92,7 +96,7 @@ NuGet qualification verifies installation on an isolated feed, dependencies, doc
 | [LOT-019](../Specs/019-image-generation/SPEC-019.md) | Image generation. |
 | [LOT-020](../Specs/020-extended-chat/SPEC-020.md) | Structured chat, multimodal inputs, and tool calls. |
 | [LOT-021](../Specs/021-claude-provider/SPEC-021.md) | Native Claude connector and capability qualification by model. |
-| [LOT-007](../Specs/007-ollama-model-management/SPEC-007.md) | Administration Ollama explicite. |
+| [LOT-007](../Specs/007-ollama-model-management/SPEC-007.md) | Explicit Ollama model administration. |
 | [LOT-008](../Specs/008-lm-studio/SPEC-008.md) | LM Studio compatible and native qualification. |
 | [LOT-009](../Specs/009-nuget-release/SPEC-009.md) | Identifiable and distributable NuGet packages after qualification. |
 

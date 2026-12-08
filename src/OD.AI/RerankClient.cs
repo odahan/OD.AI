@@ -12,8 +12,7 @@ public sealed class RerankClient : IAsyncDisposable
     internal RerankClient(ResolvedTarget target, Func<HttpMessageHandler> handlerFactory,
         OdAiCredentialResolver? resolver, EventPump? events)
     {
-        if (target.Provider != ChatProvider.Cohere)
-            throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "The selected provider has no OD.AI reranking adapter.");
+        ProviderCapabilities.RequireRoute(ProviderCapabilities.For(target.Provider).Rerank);
 
         _model = target.Model;
         _transport = new ProviderHttpClient(target, handlerFactory, resolver, events,
@@ -29,7 +28,8 @@ public sealed class RerankClient : IAsyncDisposable
         int? limit = null, CancellationToken cancellationToken = default) =>
         _transport.RunAsync<IReadOnlyList<RerankedDocument>>(async token =>
         {
-            ArgumentNullException.ThrowIfNull(documents);
+            if (documents is null)
+                throw InvalidInput("Supply the candidate documents.");
             if (string.IsNullOrWhiteSpace(query) || limit is <= 0)
                 throw InvalidInput("Supply a query and a positive result limit when specifying one.");
 

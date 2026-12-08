@@ -18,14 +18,15 @@ public partial class ChatProfileEditorWindow : Window
     /// <summary>Creates a profile editor using the theme explicitly supplied by its host.</summary>
     public ChatProfileEditorWindow(ChatProfileEditorViewModel editor, ProfileEditorTheme theme)
     {
-        ArgumentNullException.ThrowIfNull(editor);
+        if (editor is null)
+            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Supply a profile editor view model.");
         InitializeComponent();
 #pragma warning disable WPF0001 // WPF .NET 10 exposes per-window theme selection through this API.
         ThemeMode = theme switch
         {
             ProfileEditorTheme.Light => System.Windows.ThemeMode.Light,
             ProfileEditorTheme.Dark => System.Windows.ThemeMode.Dark,
-            _ => throw new ArgumentOutOfRangeException(nameof(theme))
+            _ => throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Select a supported profile editor theme.")
         };
 #pragma warning restore WPF0001
         DataContext = editor;

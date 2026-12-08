@@ -14,8 +14,7 @@ public sealed class DecisionClient : IAsyncDisposable
     internal DecisionClient(ResolvedTarget target, Func<HttpMessageHandler> handlerFactory,
         OdAiCredentialResolver? resolver, EventPump? events)
     {
-        if (target.Provider is not (ChatProvider.TypeSafe or ChatProvider.Ollama))
-            throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "The selected provider has no OD.AI decision adapter.");
+        ProviderCapabilities.RequireRoute(ProviderCapabilities.For(target.Provider).Decision);
 
         _target = target;
         _transport = new ProviderHttpClient(target, handlerFactory, resolver, events,
@@ -27,7 +26,8 @@ public sealed class DecisionClient : IAsyncDisposable
         CancellationToken cancellationToken = default) =>
         _transport.RunAsync(async token =>
         {
-            ArgumentNullException.ThrowIfNull(options);
+            if (options is null)
+                throw InvalidInput("Supply the named decision options.");
             var criteria = new Dictionary<string, string>(options, StringComparer.Ordinal);
             int minimum = _target.Provider == ChatProvider.Ollama ? 2 : 1;
             int maximum = _target.Provider == ChatProvider.Ollama ? 26 : 255;
@@ -58,7 +58,8 @@ public sealed class DecisionClient : IAsyncDisposable
         CancellationToken cancellationToken = default) =>
         _transport.RunAsync(async token =>
         {
-            ArgumentNullException.ThrowIfNull(levels);
+            if (levels is null)
+                throw InvalidInput("Supply the ordered score descriptions.");
             string[] criteria = levels.ToArray();
             int minimum = _target.Provider == ChatProvider.Ollama ? 2 : 1;
             if (criteria.Length < minimum || criteria.Length > 10 || criteria.Any(string.IsNullOrWhiteSpace))

@@ -12,19 +12,33 @@ namespace OD.AI;
 internal sealed class OpenAiTransport : IProviderTransport
 {
     private readonly ResolvedTarget _target;
-    private readonly OdAiCredentialResolver? _resolver;
     private readonly HttpClient _http;
     private readonly HttpClientPipelineTransport _sdkTransport;
+    private readonly OpenAI.Chat.ChatClient _chatClient;
+    private readonly OpenAI.Models.OpenAIModelClient _modelClient;
 
     internal OpenAiTransport(ResolvedTarget target, Func<HttpMessageHandler> handlerFactory, OdAiCredentialResolver? resolver)
     {
         _target = target;
-        _resolver = resolver;
         _http = new HttpClient(new EndpointGuard(target.Endpoint, handlerFactory()))
         {
             Timeout = Timeout.InfiniteTimeSpan
         };
         _sdkTransport = new HttpClientPipelineTransport(_http);
+        var options = new OpenAIClientOptions
+        {
+            Endpoint = target.Endpoint,
+            Transport = _sdkTransport,
+            NetworkTimeout = target.Timeout,
+            RetryPolicy = new ClientRetryPolicy(0),
+            EnableDistributedTracing = false,
+            ClientLoggingOptions = new ClientLoggingOptions { EnableLogging = false, EnableMessageContentLogging = false }
+        };
+#pragma warning disable OPENAI001
+        var client = new OpenAIClient(new RequestAuthenticationPolicy(resolver, target.CredentialReference), options);
+#pragma warning restore OPENAI001
+        _chatClient = client.GetChatClient(target.Model);
+        _modelClient = client.GetOpenAIModelClient();
     }
 
     /// <summary>Checks reachability of the declared base without requiring a catalogue or sending credentials.</summary>
@@ -39,9 +53,8 @@ internal sealed class OpenAiTransport : IProviderTransport
     /// <inheritdoc />
     public async Task<ModelCatalogue> GetModelCatalogueAsync(CancellationToken cancellationToken)
     {
-        OpenAIClient client = await CreateSdkClientAsync(cancellationToken).ConfigureAwait(false);
-        using PipelineResponse response = (await client.GetOpenAIModelClient()
-            .GetModelsAsync(Request(cancellationToken)).ConfigureAwait(false)).GetRawResponse();
+        using PipelineResponse response = (await _modelClient.GetModelsAsync(Request(cancellationToken))
+            .ConfigureAwait(false)).GetRawResponse();
 
         if (_target.Provider == ChatProvider.OpenAiCompatible &&
             response.Status is (int)HttpStatusCode.NotFound or (int)HttpStatusCode.MethodNotAllowed or (int)HttpStatusCode.NotImplemented)
@@ -69,9 +82,8 @@ internal sealed class OpenAiTransport : IProviderTransport
     {
         using BinaryContent content = OpenAiRequestOptions.Create(_target, messages, options, stream, cancellationToken,
             out var responseSchema, out var toolNames);
-        OpenAIClient client = await CreateSdkClientAsync(cancellationToken).ConfigureAwait(false);
-        using PipelineResponse response = (await client.GetChatClient(_target.Model)
-            .CompleteChatAsync(content, Request(cancellationToken)).ConfigureAwait(false)).GetRawResponse();
+        using PipelineResponse response = (await _chatClient.CompleteChatAsync(content, Request(cancellationToken))
+            .ConfigureAwait(false)).GetRawResponse();
 
         await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
         var reader = new OpenAiChatResponse(_target.Model, responseSchema, toolNames);
@@ -91,29 +103,6 @@ internal sealed class OpenAiTransport : IProviderTransport
     {
         _sdkTransport.Dispose();
         _http.Dispose();
-    }
-
-    private async ValueTask<OpenAIClient> CreateSdkClientAsync(CancellationToken token)
-    {
-        var options = new OpenAIClientOptions
-        {
-            Endpoint = _target.Endpoint,
-            Transport = _sdkTransport,
-            NetworkTimeout = _target.Timeout,
-            RetryPolicy = new ClientRetryPolicy(0),
-            EnableDistributedTracing = false,
-            ClientLoggingOptions = new ClientLoggingOptions { EnableLogging = false, EnableMessageContentLogging = false }
-        };
-
-        if (_target.CredentialReference is not { } reference)
-        {
-#pragma warning disable OPENAI001
-            return new OpenAIClient(new AnonymousPolicy(), options);
-#pragma warning restore OPENAI001
-        }
-
-        string key = await ApiKeyResolution.ResolveAsync(_resolver!, reference, token).ConfigureAwait(false);
-        return new OpenAIClient(new ApiKeyCredential(key), options);
     }
 
     private static RequestOptions Request(CancellationToken cancellationToken) =>
@@ -144,14 +133,27 @@ internal sealed class OpenAiTransport : IProviderTransport
         throw OpenAiChatResponse.Error(code, (HttpStatusCode)response.Status);
     }
 
-    /// <summary>Leaves requests unsigned when the compatibility target explicitly uses anonymous access.</summary>
-    private sealed class AnonymousPolicy : AuthenticationPolicy
+    /// <summary>Resolves each request independently so concurrent sends never share a mutable credential.</summary>
+    private sealed class RequestAuthenticationPolicy(OdAiCredentialResolver? resolver, string? reference) : AuthenticationPolicy
     {
-        public override void Process(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex) =>
-            ProcessNext(message, pipeline, currentIndex);
+        public override void Process(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex)
+        {
+            if (reference is not null)
+                throw new NotSupportedException("API-key resolution requires an asynchronous provider request.");
 
-        public override ValueTask ProcessAsync(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex) =>
-            ProcessNextAsync(message, pipeline, currentIndex);
+            ProcessNext(message, pipeline, currentIndex);
+        }
+
+        public override async ValueTask ProcessAsync(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex)
+        {
+            if (reference is not null)
+            {
+                string key = await ApiKeyResolution.ResolveAsync(resolver!, reference, message.CancellationToken).ConfigureAwait(false);
+                message.Request.Headers.Set("Authorization", "Bearer " + key);
+            }
+
+            await ProcessNextAsync(message, pipeline, currentIndex).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Checks the resolved SDK request before the underlying transport can send it.</summary>

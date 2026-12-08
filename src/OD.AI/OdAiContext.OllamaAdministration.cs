@@ -15,7 +15,7 @@ public sealed partial class OdAiContext
         RunAsync(OdAiOperation.AcquireOllamaAdministration, _ =>
         {
             ResolvedTarget resolved = ResolveProviderTarget(target);
-            if (resolved.Provider != ChatProvider.Ollama)
+            if (!ProviderCapabilities.For(resolved.Provider).OllamaAdministration)
                 throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "Choose a native Ollama administration target.");
             return Task.FromResult(new OllamaModelAdministrator(resolved, authorize, _ollamaMutations, _handlerFactory, _events));
         }, cancellationToken);

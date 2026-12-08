@@ -13,11 +13,15 @@ public sealed class OpenAiStreamingTests
     private const string Usage = """{"id":"stream-id","choices":[],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}""";
     private static readonly TimeSpan TestDeadline = TimeSpan.FromSeconds(12);
 
-    [Fact]
-    public async Task Sse_requires_both_finish_reason_and_done_and_preserves_usage()
+    [Theory]
+    [InlineData("\n\n")]
+    [InlineData("\n")]
+    [InlineData("")]
+    public async Task Sse_completes_and_preserves_usage_with_or_without_a_final_blank_line(string ending)
     {
         var server = OpenAiProviderTests.Server();
-        server.Reply = (_, _) => Task.FromResult(TestServer.Json(Sse(First, Last, Usage, "[DONE]")));
+        server.Reply = (_, _) => Task.FromResult(TestServer.Json(
+            Sse(First, Last, Usage) + "data: [DONE]" + ending));
         await using var context = await server.OpenAsync();
         using IChatClient client = await context.CreateChatClientAsync(OpenAiProviderTests.Compatible);
         ChatResponse result = await client.GetStreamingResponseAsync(TestServer.Messages).ToChatResponseAsync();
@@ -26,6 +30,61 @@ public sealed class OpenAiStreamingTests
         Assert.Equal(ChatFinishReason.Stop, result.FinishReason);
         Assert.Equal(5, result.Usage?.TotalTokenCount);
         Assert.True(Assert.Single(server.Requests).Json().GetProperty("stream").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("""{"choices":[]}""")]
+    [InlineData("""{"choices":[],"usage":null}""")]
+    public async Task Empty_choices_heartbeat_is_ignored_in_streams(string heartbeat)
+    {
+        var server = OpenAiProviderTests.Server();
+        server.Reply = (_, _) => Task.FromResult(TestServer.Json(Sse(First, heartbeat, Last, "[DONE]")));
+        await using var context = await server.OpenAsync();
+        using IChatClient client = await context.CreateChatClientAsync(OpenAiProviderTests.Compatible);
+
+        ChatResponse response = await client.GetStreamingResponseAsync(TestServer.Messages).ToChatResponseAsync();
+        Assert.Equal("Hello", response.Text);
+        Assert.Equal(ChatFinishReason.Stop, response.FinishReason);
+
+        server.Reply = (_, _) => Task.FromResult(TestServer.Json(heartbeat));
+        var error = await Assert.ThrowsAsync<OdAiException>(() => client.GetResponseAsync(TestServer.Messages));
+        Assert.Equal(OdAiErrorKind.InvalidResponse, error.Kind);
+    }
+
+    [Fact]
+    public async Task Finish_reason_is_preserved_when_its_update_has_no_content()
+    {
+        const string finish = """{"id":"stream-id","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}""";
+        var server = OpenAiProviderTests.Server();
+        server.Reply = (_, _) => Task.FromResult(TestServer.Json(Sse(First, finish, "[DONE]")));
+        await using var context = await server.OpenAsync();
+        using IChatClient client = await context.CreateChatClientAsync(OpenAiProviderTests.Compatible);
+        ChatResponse response = await client.GetStreamingResponseAsync(TestServer.Messages).ToChatResponseAsync();
+
+        Assert.Equal("Hel", response.Text);
+        Assert.Equal(ChatFinishReason.Stop, response.FinishReason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Response_limit_applies_to_declared_and_streamed_body_sizes(bool declareLength)
+    {
+        string payload = Sse(First, Last, "[DONE]");
+        const int maxBytes = 32;
+        var server = OpenAiProviderTests.Server();
+        using var stream = new PausedStream(payload, "");
+        stream.Continue.SetResult();
+        server.Reply = (_, _) => Task.FromResult(declareLength
+            ? TestServer.Json(payload)
+            : TestServer.Stream(stream));
+        await using var context = await server.OpenAsync(new OdAiOptions { MaxResponseBytes = maxBytes });
+        using IChatClient client = await context.CreateChatClientAsync(OpenAiProviderTests.Compatible);
+
+        var error = await Assert.ThrowsAsync<OdAiException>(() =>
+            client.GetStreamingResponseAsync(TestServer.Messages).ToChatResponseAsync());
+        Assert.Equal(OdAiErrorKind.InvalidResponse, error.Kind);
+        Assert.Contains("size limit", error.Message);
     }
 
     [Theory]

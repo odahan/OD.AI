@@ -95,6 +95,34 @@ public sealed class SpeechTests
         Assert.Equal("eleven_multilingual_v2", request.Json().GetProperty("model_id").GetString());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Audio_without_content_length_is_bounded_at_the_configured_size(int bytesOverLimit)
+    {
+        var server = new TestServer
+        {
+            Reply = (_, _) => Task.FromResult(AudioResponse(new StreamContent(new NonSeekableMemoryStream(Mp3))))
+        };
+        await using var context = await server.OpenAsync(new OdAiOptions
+        {
+            CredentialResolver = (reference, _) => TestKey(reference),
+            MaxResponseBytes = Mp3.Length - bytesOverLimit
+        });
+        await using var client = await context.CreateSpeechSynthesizerAsync(SynthesisTarget);
+
+        if (bytesOverLimit == 0)
+        {
+            Assert.Equal(Mp3, (await client.SynthesizeAsync(Text, Voice)).Audio.ToArray());
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<OdAiException>(() => client.SynthesizeAsync(Text, Voice));
+            Assert.Equal(OdAiErrorKind.InvalidResponse, error.Kind);
+            Assert.Contains("size limit", error.Message);
+        }
+    }
+
     [Fact]
     public async Task Memory_and_persistent_profiles_keep_model_and_key_isolated()
     {
@@ -156,6 +184,8 @@ public sealed class SpeechTests
         using var invalid = new MemoryStream(Mp3, writable: false);
         using var empty = new MemoryStream();
         using var valid = new MemoryStream(Wave, writable: false);
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration,
+            (await Assert.ThrowsAsync<OdAiException>(() => transcriber.TranscribeAsync(null!))).Kind);
         Assert.Equal(OdAiErrorKind.InvalidConfiguration,
             (await Assert.ThrowsAsync<OdAiException>(() => transcriber.TranscribeAsync(invalid))).Kind);
         Assert.Equal(OdAiErrorKind.InvalidConfiguration,

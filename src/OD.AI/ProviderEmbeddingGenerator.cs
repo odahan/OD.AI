@@ -40,8 +40,9 @@ internal sealed class ProviderEmbeddingGenerator : IEmbeddingGenerator<string, E
     internal static ProviderEmbeddingGenerator Create(EmbeddingTarget target, bool allowPrivateHttp, bool allowPrivateHosts,
         Func<HttpMessageHandler> handlerFactory, OdAiCredentialResolver? resolver, EventPump? events)
     {
-        ArgumentNullException.ThrowIfNull(target);
-        if (target.Provider is ChatProvider.ChatGptAccount or ChatProvider.TypeSafe or ChatProvider.Cohere or ChatProvider.ElevenLabs)
+        if (target is null)
+            throw Invalid("Select an explicit embedding target.");
+        if (ProviderCapabilities.For(target.Provider).Embeddings.Status == CapabilityStatus.Unsupported)
             throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "The selected provider does not support embeddings.");
 
         ResolvedTarget resolved = Resolve(target, allowPrivateHttp, allowPrivateHosts);
@@ -53,24 +54,18 @@ internal sealed class ProviderEmbeddingGenerator : IEmbeddingGenerator<string, E
 
     internal static CapabilityAssessment Describe(EmbeddingTarget target, bool allowPrivateHttp, bool allowPrivateHosts)
     {
-        ArgumentNullException.ThrowIfNull(target);
-        if (target.Provider is ChatProvider.ChatGptAccount or ChatProvider.TypeSafe or ChatProvider.Cohere or ChatProvider.ElevenLabs)
-            return new(CapabilityStatus.Unsupported, "The selected provider does not expose text embeddings.");
-
-        _ = Resolve(target, allowPrivateHttp, allowPrivateHosts);
-
-        return target.Provider switch
-        {
-            ChatProvider.Ollama => new(CapabilityStatus.Supported, "Ollama exposes a text embedding route. Model availability depends on the server."),
-            ChatProvider.OpenAi => new(CapabilityStatus.Supported, "OpenAI exposes a text embedding route. Model options depend on the selected model."),
-            _ => new(CapabilityStatus.Unknown, "The configured endpoint has not been probed for embeddings.")
-        };
+        if (target is null)
+            throw Invalid("Select an explicit embedding target.");
+        CapabilityAssessment assessment = ProviderCapabilities.For(target.Provider).Embeddings;
+        if (assessment.Status != CapabilityStatus.Unsupported)
+            _ = Resolve(target, allowPrivateHttp, allowPrivateHosts);
+        return assessment;
     }
 
     /// <inheritdoc />
     public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(IEnumerable<string> values,
         EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default) =>
-        Task.Run(() => GenerateCoreAsync(values, options, cancellationToken));
+        Task.Run(() => GenerateCoreAsync(values, options, cancellationToken), cancellationToken);
 
     /// <inheritdoc />
     public object? GetService(Type serviceType, object? serviceKey = null)
@@ -253,7 +248,8 @@ internal sealed class ProviderEmbeddingGenerator : IEmbeddingGenerator<string, E
 
     private List<string> ReadInputs(IEnumerable<string> values, CancellationToken token)
     {
-        ArgumentNullException.ThrowIfNull(values);
+        if (values is null)
+            throw Invalid("Supply the embedding inputs.");
         var inputs = new List<string>();
         foreach (string value in values)
         {

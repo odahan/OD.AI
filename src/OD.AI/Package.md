@@ -2,6 +2,12 @@
 
 OD.AI targets .NET 10 and returns Microsoft.Extensions.AI clients. The package has no dependency on WPF or Microsoft Agent Framework. The package was built with SDK 10.0.204 using C# 14.
 
+Install the package in your application project.
+
+```shell
+dotnet add package OD.AI
+```
+
 ## Acquire a client
 
 ```csharp
@@ -162,6 +168,12 @@ Use `GetChatGptAccountStatusAsync` to read local authorization on startup. When 
 When a catalogue or inference request rejects the active session with HTTP 401 or 403, OD.AI clears the matching token set under the vault lease and keeps the registration for sign-in. The current call still reports the provider failure. A late rejection leaves a newer access token intact. Explicit plan eligibility and unsupported-route restrictions, usage limits, and temporary service failures preserve the session.
 
 The account route uses the fixed OpenAI Responses endpoint and streams each request with storage disabled. The current adapter supports text and instructions. It checks the selected model against the account catalogue and requires `response.completed` before reporting success. OD.AI never substitutes an API key when the account route fails.
+
+Inference reuses the last successful model catalogue for up to five minutes within the same context, account registration, and access token. Concurrent inference calls share a catalogue lookup when possible. A different token requires a fresh catalogue. `GetModelCatalogueAsync` and `TestConnectionAsync` still contact the provider and refresh the cached list on success.
+
+Chat and account access report `ProviderDisabled` when the host has not enabled the account provider. Speech, decisions, reranking, image generation and embeddings report `Unsupported` for account targets because those adapters are unavailable with this provider. Acquiring one of those clients for an account target reports `CapabilityUnsupported`, including when the target comes from a stored profile.
+
+OD.AI limits each provider HTTP response body to 64 MiB by default. This includes the cumulative SSE stream, JSON, raw audio, and the base64 data inside image response JSON. Set `OdAiOptions.MaxResponseBytes` when opening a context to change the limit. The limit is enforced while reading even when the server omits `Content-Length`. Oversized responses fail with `InvalidResponse`.
 
 The delivery tests qualify the OpenAI and compatibility contracts using synthetic credentials and server responses. They do not certify a specific gateway installation, live OpenAI account or model entitlement.
 
@@ -399,7 +411,9 @@ ChatResponse response = await chat.GetResponseAsync(messages, cancellationToken:
 
 Select the model by its exact ID from the catalogue. OD.AI resolves the API key when it sends the request to `https://api.anthropic.com/`. It sends the explicit `anthropic-version: 2026-10-21` header, reads the paginated catalogue, and uses `/v1/messages` for chat. The same acquisition methods accept a memory alias or an explicitly saved profile. WPF hosts can include `ChatProvider.Claude` in the editor's provider list. [API version](https://platform.claude.com/docs/en/api/versioning) · [Models API](https://platform.claude.com/docs/en/api/models/list).
 
-Complete and streamed text chat use `IChatClient`. Supply an optional positive `MaxOutputTokens` or use the adapter default of 1,024. Instructions and leading text system or developer messages become the Claude system prompt. The stream reports text incrementally and requires Anthropic's `message_stop` event for completion. A missing terminal event, a provider refusal, a deadline and caller cancellation are observable via the normal OD.AI error contracts. The versioned API rejects sampling overrides such as `Temperature`, `TopP` and `TopK`. [Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Streaming](https://platform.claude.com/docs/en/build-with-claude/streaming).
+Complete and streamed text chat use `IChatClient`. Supply an optional positive `MaxOutputTokens` or use the adapter default of 1,024. Instructions and leading text system or developer messages become the Claude system prompt. The stream reports text incrementally and requires Anthropic's `message_stop` event for completion. A missing terminal event, a provider refusal, a deadline and caller cancellation are observable via the normal OD.AI error contracts. [Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Streaming](https://platform.claude.com/docs/en/build-with-claude/streaming).
+
+Anthropic removed `temperature`, `top_p`, and `top_k` from Messages API version `2026-10-21` for every model. Sending any of these parameters returns HTTP 400, including when its value matches the old default. OD.AI rejects the corresponding `Temperature`, `TopP`, and `TopK` options locally. [Anthropic migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21#sampling-parameters-are-removed).
 
 The qualified models `claude-sonnet-5-5` and `claude-haiku-5-5` accept inline PNG or JPEG images up to 5 MB per image and inline PDF documents in user messages via `DataContent`. The provider's total request limits also apply. Use `ChatResponseFormat.ForJsonSchema` for locally validated structured output with the same schema subset as the OpenAI adapter. The Claude adapter applies the schema and uses the provider's `output_config.format`. [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) · [PDF support](https://platform.claude.com/docs/en/build-with-claude/pdf-support).
 

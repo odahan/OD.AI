@@ -57,6 +57,44 @@ public sealed class OpenAiProviderTests
     }
 
     [Fact]
+    public async Task One_chat_client_resolves_a_separate_key_for_each_overlapping_request()
+    {
+        var server = Server();
+        var firstResolution = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        int resolutions = 0;
+        await using var context = await server.OpenAsync(new OdAiOptions
+        {
+            CredentialResolver = async (_, token) =>
+            {
+                int attempt = Interlocked.Increment(ref resolutions);
+                if (attempt == 1)
+                {
+                    firstResolution.SetResult();
+                    await releaseFirst.Task.WaitAsync(token);
+                }
+
+                return new OdAiCredential(OdAiCredentialKind.ApiKey, $"fake-key-{attempt}");
+            }
+        });
+        using IChatClient client = await context.CreateChatClientAsync(Official);
+        Assert.Equal(0, resolutions);
+
+        Task<ChatResponse> first = client.GetResponseAsync("first", cancellationToken: deadline.Token);
+        await firstResolution.Task.WaitAsync(deadline.Token);
+        ChatResponse second = await client.GetResponseAsync("second", cancellationToken: deadline.Token);
+        releaseFirst.SetResult();
+        Assert.Equal("Hello", second.Text);
+        Assert.Equal("Hello", (await first).Text);
+
+        Assert.Equal(2, resolutions);
+        var requests = server.Requests.ToDictionary(request => request.Json().GetProperty("messages")[0].GetProperty("content").GetString()!);
+        Assert.Equal("Bearer fake-key-1", requests["first"].Authorization);
+        Assert.Equal("Bearer fake-key-2", requests["second"].Authorization);
+    }
+
+    [Fact]
     public async Task Missing_keys_wrong_credential_kind_and_resolver_errors_stop_before_http()
     {
         var server = Server();

@@ -59,7 +59,7 @@ internal sealed record ResolvedTarget(ChatProvider Provider, Uri Endpoint, strin
             ChatGptTransport.ValidateOptions(defaults, target.Model);
         else if (target.Provider == ChatProvider.Claude)
             ClaudeRequest.ValidateOptions(defaults, target.Model, allowAdvanced: false);
-        else if (target.Provider is ChatProvider.TypeSafe or ChatProvider.Cohere or ChatProvider.ElevenLabs)
+        else if (ProviderCapabilities.For(target.Provider).Chat.Status == CapabilityStatus.Unsupported)
         {
             if (defaults is not null)
                 throw Invalid("This provider target does not accept chat options.");

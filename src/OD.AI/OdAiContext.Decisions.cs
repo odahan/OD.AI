@@ -21,18 +21,8 @@ public sealed partial class OdAiContext
 
     /// <summary>Reports the documented decision route capability without probing the selected model.</summary>
     public Task<CapabilityAssessment> GetDecisionCapabilityAsync(ChatTarget target, CancellationToken cancellationToken = default) =>
-        RunAsync(OdAiOperation.CheckDecisionCapability, _ =>
-        {
-            ResolvedTarget resolved = ResolveProviderTarget(target);
-            return Task.FromResult(resolved.Provider switch
-            {
-                ChatProvider.TypeSafe => new CapabilityAssessment(CapabilityStatus.Supported,
-                    "TypeSafe documents System One on its official route. Model and account access are not probed."),
-                ChatProvider.Ollama => new CapabilityAssessment(CapabilityStatus.Unknown,
-                    "System One requires a compatible Ollama server and an explicitly selected decision model."),
-                _ => new CapabilityAssessment(CapabilityStatus.Unsupported, "The selected provider has no OD.AI decision adapter.")
-            });
-        }, cancellationToken);
+        RunAsync(OdAiOperation.CheckDecisionCapability, _ => Task.FromResult(
+            ProviderCapabilities.For(ResolveProviderTarget(target).Provider).Decision), cancellationToken);
 
     private DecisionClient AcquireDecision(ResolvedTarget target) => new(target, _handlerFactory, _credentialResolver, _events);
 }

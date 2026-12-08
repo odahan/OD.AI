@@ -3,7 +3,6 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <PackageId>OD.AI.Wpf</PackageId>
-    <Version>1.0.3</Version>
     <Authors>Olivier Dahan</Authors>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageProjectUrl>https://github.com/odahan/OD.AI</PackageProjectUrl>
@@ -15,7 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../OD.AI/OD.AI.csproj" />
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
     <None Update="Package.md" Pack="true" PackagePath="\" />
     <None Include="../../LICENSE" Pack="true" PackagePath="\" />
   </ItemGroup>

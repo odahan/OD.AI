@@ -179,6 +179,10 @@ public sealed class DecisionTests
 
         await using var client = await context.CreateDecisionClientAsync(Ollama);
         Assert.Equal(OdAiErrorKind.InvalidConfiguration,
+            (await Assert.ThrowsAsync<OdAiException>(() => client.ChooseAsync(State, ChoiceQuestion, null!))).Kind);
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration,
+            (await Assert.ThrowsAsync<OdAiException>(() => client.ScoreAsync(State, ScoreQuestion, null!))).Kind);
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration,
             (await Assert.ThrowsAsync<OdAiException>(() => client.ScoreAsync(State, ScoreQuestion, ["Only one"]))).Kind);
         Assert.Equal(OdAiErrorKind.InvalidConfiguration,
             (await Assert.ThrowsAsync<OdAiException>(() => client.AskBinaryAsync(State, ""))).Kind);

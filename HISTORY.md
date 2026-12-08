@@ -822,3 +822,25 @@ Operation: Advanced OD.AI and OD.AI.Wpf to 1.0.3.
 References: b39943c and the owner's release authorization.
 Outcome: Applied
 Summary: All 249 Release tests passed. The release adds installed Hugging Face model references to Ollama administration and public per-response generation metrics.
+
+## 2026-12-08T22:02:57 — Release documentation reconciled
+
+Actor: Codex
+
+Operation: Aligned the developer guide with 1.0.3, recorded the owner's V100 GitHub authorization in G-023-003, and identified the design baselines and the canonical S.A.W. specification.
+
+References: LOT-023, D-003, D-007, and the 2026-11-26 V100 authorization above.
+
+Outcome: Applied locally
+
+Summary: GitHub lists V100 through V103. The two NuGet indexes list 1.0.1 through 1.0.3. The 1.0.0 candidate retains its original local-feed qualification and the later package replay evidence. [GitHub releases](https://github.com/odahan/OD.AI/releases) · [OD.AI index](https://api.nuget.org/v3-flatcontainer/od.ai/index.json) · [OD.AI.Wpf index](https://api.nuget.org/v3-flatcontainer/od.ai.wpf/index.json).
+
+## 2026-12-08T22:24:11 — Patch release documentation procedure
+
+Actor: Codex
+
+Operation: Added a release record checklist to LOT-023 and a release tracking section to STATUS. Confirmed the historical labels and dates on the use cases and v0.2 design baseline.
+
+Outcome: Applied locally
+
+Summary: The checklist records publication evidence by channel, requires a history entry and a candidate table row, and keeps pending source changes separate from the latest verified release. [Release record checklist](Specs/023-release-1.0.0/CANDIDATE-023.md#release-record-checklist) · [Release tracking](STATUS.md#release-tracking).

@@ -23,8 +23,11 @@ public sealed partial class OdAiContext
 
     /// <summary>Reports support in the OD.AI image adapter without probing account access.</summary>
     public Task<CapabilityAssessment> GetImageGenerationCapabilityAsync(ChatTarget target, CancellationToken cancellationToken = default) =>
-        RunAsync(OdAiOperation.CheckImageGenerationCapability, _ => Task.FromResult(
-            ImageGenerationClient.Describe(ResolveProviderTarget(target))), cancellationToken);
+        RunAsync(OdAiOperation.CheckImageGenerationCapability, _ =>
+        {
+            ResolvedTarget resolved = ResolveProviderTarget(target);
+            return Task.FromResult(ProviderCapabilities.For(resolved.Provider).AssessImageGeneration(resolved.Model));
+        }, cancellationToken);
 
     private ImageGenerationClient AcquireImageGenerator(ResolvedTarget target) =>
         new(target, _handlerFactory, _credentialResolver, _events);

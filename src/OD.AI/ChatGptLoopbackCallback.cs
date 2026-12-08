@@ -38,17 +38,20 @@ internal sealed class ChatGptLoopbackCallback : IDisposable
                 var headers = Encoding.ASCII.GetString(request.ToArray()).Split("\r\n");
                 var firstLine = headers[0].Split(' ');
                 var host = new Uri(RedirectUri).Authority;
+                Uri? callback = null;
                 var valid = firstLine.Length == 3 && firstLine[0] == "GET" && firstLine[2] == "HTTP/1.1" &&
                     firstLine[1].StartsWith("/auth/callback?", StringComparison.Ordinal) &&
                     headers.Count(line => line.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)) == 1 &&
                     headers.Any(line => line.Equals("Host: " + host, StringComparison.OrdinalIgnoreCase)) &&
-                    headers[^1] == "";
+                    headers[^1] == "" &&
+                    Uri.TryCreate("http://" + host + firstLine[1], UriKind.Absolute, out callback) &&
+                    callback.IsWellFormedOriginalString() && callback.Fragment.Length == 0;
                 var body = valid ? "Browser callback received. This does not yet confirm sign-in. Return to the application window and check the connection result while the app validates and saves the session." : "Invalid callback request.";
                 var bytes = Encoding.UTF8.GetBytes(body);
                 var response = Encoding.ASCII.GetBytes($"HTTP/1.1 {(valid ? "200 OK" : "400 Bad Request")}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(response, requestTimeout.Token);
                 await stream.WriteAsync(bytes, requestTimeout.Token);
-                if (valid) return new Uri("http://" + host + firstLine[1]);
+                if (valid) return callback!;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
             catch (IOException) { }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.AI;
 using OllamaSharp.Models.Chat;
@@ -23,6 +24,27 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
                     {
                         JsonPropertyInfo think = info.Properties.Single(property => property.Name == "think");
                         think.ShouldSerialize = (_, value) => value is ThinkValue option && !option.Equals(default(ThinkValue));
+                    }
+                }
+            }
+        }
+    };
+
+    private static readonly JsonSerializerOptions DoneResponseJson = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                info =>
+                {
+                    if (info.Type != typeof(ChatDoneResponseStream))
+                        return;
+
+                    foreach (JsonPropertyInfo property in info.Properties)
+                    {
+                        if (property.Name is "prompt_eval_count" or "eval_count")
+                            property.CustomConverter = new RawTokenCountConverter();
                     }
                 }
             }
@@ -159,7 +181,7 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
             throw InvalidResponse();
 
         ChatResponseStream response = (done.GetBoolean()
-            ? root.Deserialize<ChatDoneResponseStream>()
+            ? root.Deserialize<ChatDoneResponseStream>(DoneResponseJson)
             : root.Deserialize<ChatResponseStream>()) ?? throw InvalidResponse();
         long? inputTokens = ReadCount(root, "prompt_eval_count");
         long? outputTokens = ReadCount(root, "eval_count");
@@ -189,6 +211,9 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
             ModelId = string.IsNullOrEmpty(chunk.Model) ? model : chunk.Model
         };
 
+        if (chunk.Message?.Thinking is { Length: > 0 } thinking)
+            update.Contents.Add(new TextReasoningContent(thinking));
+
         if (chunk.Message?.Content is { Length: > 0 } text)
             update.Contents.Add(new TextContent(text));
 
@@ -208,7 +233,8 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
             {
                 InputTokenCount = received.InputTokens,
                 OutputTokenCount = received.OutputTokens,
-                TotalTokenCount = received.InputTokens + received.OutputTokens
+                TotalTokenCount = received.InputTokens is long input && received.OutputTokens is long output &&
+                    input <= long.MaxValue - output ? input + output : null
             }));
         }
 
@@ -226,7 +252,7 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
 
     private static long? ReadCount(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
-        value.TryGetInt64(out long count) && count is >= 0 and <= int.MaxValue ? count : null;
+        value.TryGetInt64(out long count) && count >= 0 ? count : null;
 
     private static string? ReadString(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
@@ -236,6 +262,20 @@ internal sealed class OllamaTransport(ResolvedTarget target, Func<HttpMessageHan
 
     private static OdAiException TransportError() =>
         new(OdAiErrorKind.Transport, "The Ollama server could not be reached or the connection failed.");
+
+    /// <summary>Keeps the SDK's raw integer fields usable while OD.AI reads the full counts separately.</summary>
+    private sealed class RawTokenCountConverter : JsonConverter<int>
+    {
+        public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.Number || !reader.TryGetInt64(out long count))
+                throw new JsonException();
+            return count is >= int.MinValue and <= int.MaxValue ? (int)count : 0;
+        }
+
+        public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
+    }
 }
 
 

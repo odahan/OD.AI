@@ -30,6 +30,10 @@ Follow the SPEC and applicable rules. Document findings in FINDINGS and update i
 
 Evaluate active gates on an identifiable result according to their type. Log any verdict before a re-evaluation and examine the impacts of changes on previous verdicts. Obtain a name and a date for each applicable human validation.
 
+## Recording a package release
+
+Use the [LOT-023 release follow-up](Specs/023-release-1.0.0/CANDIDATE-023.md#release-record-checklist) when publishing OD.AI and OD.AI.Wpf. Update the release record and project status after verifying the published artifacts.
+
 ## Closing a lot
 
 Follow the procedure of §7. Examine requirements, gates, findings and gaps. Prepare the convergence, obtain human acceptance of the result, verify the writings then register `Closed` in STATUS last among the state and content changes. Add the history entry after verification.

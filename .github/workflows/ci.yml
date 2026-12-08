@@ -1,0 +1,45 @@
+name: .NET CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build with warnings as errors
+        run: dotnet build OD.AI.slnx -m:1 --configuration Release -p:ContinuousIntegrationBuild=true -warnaserror
+      - name: Run tests and collect coverage
+        run: >-
+          dotnet test OD.AI.slnx -m:1 --configuration Release --no-build --no-restore
+          -p:ContinuousIntegrationBuild=true -warnaserror --settings tests/coverage.runsettings
+          --collect "XPlat Code Coverage" --results-directory artifacts/coverage/results
+      - name: Restore report tool
+        run: dotnet tool restore
+      - name: Generate the coverage reports
+        run: >-
+          dotnet reportgenerator "-reports:artifacts/coverage/results/**/coverage.cobertura.xml"
+          "-targetdir:artifacts/coverage/report" "-reporttypes:Html;Cobertura;TextSummary"
+      - name: Verify the coverage report
+        run: |
+          [xml]$coverage = Get-Content artifacts/coverage/report/Cobertura.xml -Raw
+          $assemblies = @($coverage.coverage.packages.package.name)
+          if ('OD.AI' -notin $assemblies -or 'OD.AI.Wpf' -notin $assemblies) {
+            throw 'The combined coverage report must contain both OD.AI assemblies.'
+          }
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: code-coverage
+          path: artifacts/coverage/report/
+          if-no-files-found: error

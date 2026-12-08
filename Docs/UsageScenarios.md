@@ -1,6 +1,6 @@
 # OD.AI — Use cases and C# examples
 
-Proposal to be validated before the final specification, established on November 24, 2026, after validation of the four audit deliverables. The pseudo-C# signatures serve to evaluate ergonomics. The criteria at the end of the document can feed future SAW 3.2 gates.
+> **Historical design baseline, November 24, 2026.** D-003 records owner approval of the usage scenarios. The pseudo-C# illustrates the proposed API at that stage and includes signatures and types that differ from the released API. Use the [developer guide](DeveloperGuide.html) and the [runnable sample catalog](../samples/README.md) for current examples.
 
 ## Usage Contract
 
@@ -174,7 +174,7 @@ The host provides an image or a compatible document and requests an extraction c
 
 ## Edge cases to make observable
 
-| Situation | Comportement attendu |
+| Situation | Expected behavior |
 | --- | --- |
 | Two simultaneous acquisitions and calls | Options, destinations, cancellation tokens, and independent correlated events. A slowdown in storage or a provider leaves the UI available. |
 | Cancellation before resolution or during reading | The relevant operation ends with the appropriate cancellation. An interrupted backup retains an exploitable state and a canceled reading does not send a prompt. |

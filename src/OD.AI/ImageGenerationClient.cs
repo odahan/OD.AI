@@ -6,26 +6,18 @@ namespace OD.AI;
 /// <summary>Generates a single raster image from text using the selected provider and model.</summary>
 public sealed class ImageGenerationClient : IAsyncDisposable
 {
-    private const string QualifiedModel = "gpt-image-2.6-flare";
     private readonly string _model;
     private readonly ProviderHttpClient _transport;
 
     internal ImageGenerationClient(ResolvedTarget target, Func<HttpMessageHandler> handlerFactory,
         OdAiCredentialResolver? resolver, EventPump? events)
     {
-        CapabilityAssessment capability = Describe(target);
-        if (capability.Status != CapabilityStatus.Supported)
-            throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, capability.Provenance);
+        ProviderCapabilities.RequireRoute(ProviderCapabilities.For(target.Provider).AssessImageGeneration(target.Model));
 
         _model = target.Model;
         _transport = new ProviderHttpClient(target, handlerFactory, resolver, events, "images/generations",
             OdAiOperation.GenerateImage, OdAiOperation.ReleaseImageGenerationClient);
     }
-
-    internal static CapabilityAssessment Describe(ResolvedTarget target) =>
-        target.Provider == ChatProvider.OpenAi && target.Model == QualifiedModel
-            ? new(CapabilityStatus.Supported, "OD.AI supports OpenAI Images for gpt-image-2.6-flare. Account access is not probed.")
-            : new(CapabilityStatus.Unsupported, "OD.AI image generation requires the official OpenAI API and gpt-image-2.6-flare.");
 
     /// <summary>Generates one buffered image. Its bytes remain available after client disposal.</summary>
     /// <param name="prompt">A nonblank text description of at most 32,000 UTF-16 code units.</param>

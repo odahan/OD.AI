@@ -81,7 +81,8 @@ public sealed record ChatTarget(ChatProvider Provider, string Model)
     /// <summary>Gets the endpoint. Official providers and Ollama provide defaults.</summary>
     public Uri? Endpoint { get; init; }
 
-    /// <summary>Gets the authentication mode. OpenAI API, TypeSafe, Cohere, ElevenLabs and Claude require API-key authentication.</summary>
+    /// <summary>Gets the authentication mode. OpenAI API, TypeSafe, Cohere, ElevenLabs and Claude require API-key authentication.
+    /// ChatGPT account targets require <see cref="ChatAuthentication.AccountSession"/>.</summary>
     public ChatAuthentication Authentication { get; init; }
 
     /// <summary>Gets the opaque key or account-session reference supplied to the corresponding host resolver.</summary>
@@ -114,6 +115,9 @@ public sealed class OdAiOptions
 
     /// <summary>Gets the maximum number of events waiting for delivery.</summary>
     public int EventCapacity { get; init; } = 128;
+
+    /// <summary>Gets the maximum number of bytes read per provider HTTP response. The default is 64 MiB.</summary>
+    public long MaxResponseBytes { get; init; } = ResponseLimitHandler.DefaultMaxBytes;
 
     /// <summary>Gets the host-owned resolver, called only when a provider operation needs its credential.</summary>
     public OdAiCredentialResolver? CredentialResolver { get; init; }

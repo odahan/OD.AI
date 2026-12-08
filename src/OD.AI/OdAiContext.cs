@@ -20,17 +20,20 @@ public sealed partial class OdAiContext : IAsyncDisposable
 
     private OdAiContext(OdAiOptions options, Func<HttpMessageHandler> handlerFactory)
     {
-        _handlerFactory = handlerFactory;
+        if (options.MaxResponseBytes <= 0)
+            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "The provider response size limit must be positive.");
+        _handlerFactory = () => new ResponseLimitHandler(handlerFactory(), options.MaxResponseBytes);
         _allowPrivateHttp = options.AllowPrivateHttp;
         _allowPrivateHttpHostNames = options.AllowPrivateHttpHostNames;
         _credentialResolver = options.CredentialResolver;
         if (options.IsAppOpenSource && options.ChatGptAccount is { } account)
-            _chatGptAccount = new ChatGptAccountSession(account, handlerFactory);
+            _chatGptAccount = new ChatGptAccountSession(account, _handlerFactory);
         _profileStore = options.ProfileStore;
         _profileCredentialWriter = options.ProfileCredentialWriter;
         if (options.EventSink is { } sink)
         {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.EventCapacity);
+            if (options.EventCapacity <= 0)
+                throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "The diagnostic event capacity must be positive.");
             _events = new EventPump(sink, options.EventCapacity);
             _events.Start();
         }
@@ -143,7 +146,7 @@ public sealed partial class OdAiContext : IAsyncDisposable
                 trace.ReportFailure(error);
                 throw;
             }
-        });
+        }, token);
 
     private async Task<T> WithTransportAsync<T>(ChatTarget target,
         Func<IProviderTransport, CancellationToken, Task<T>> operation, CancellationToken cancellationToken)

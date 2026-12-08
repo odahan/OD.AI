@@ -1,5 +1,8 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -9,13 +12,15 @@ namespace OD.AI;
 internal sealed class ChatGptAccountSession
 {
     private static readonly string[] TokenFields = ["access_token", "refresh_token", "id_token", "scope", "expires_at"];
+    private static readonly TimeSpan CatalogueLifetime = TimeSpan.FromMinutes(5);
     private readonly ChatGptAccountOptions _options;
     private readonly Func<HttpMessageHandler> _handlerFactory;
+    private readonly ConcurrentDictionary<string, CatalogueSlot> _catalogues = new(StringComparer.Ordinal);
 
     internal ChatGptAccountSession(ChatGptAccountOptions options, Func<HttpMessageHandler> handlerFactory)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(options.ApplicationName);
-        ArgumentNullException.ThrowIfNull(options.Vault);
+        if (string.IsNullOrWhiteSpace(options.ApplicationName) || options.Vault is null)
+            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Specify an application name and a protected ChatGPT vault.");
         _options = options;
         _handlerFactory = handlerFactory;
     }
@@ -23,14 +28,42 @@ internal sealed class ChatGptAccountSession
     internal Task<ChatGptAccountStatus> StatusAsync(string reference, CancellationToken token) =>
         WithRegistrationAsync(reference, (key, _) => Task.FromResult(Status(Read(key))), token);
 
-    internal Task<ChatGptAccountStatus> SignInAsync(string reference, CancellationToken token) =>
-        WithRegistrationAsync(reference, AuthorizeAsync, token);
+    internal async Task<ChatGptAccountStatus> SignInAsync(string reference, CancellationToken token)
+    {
+        ValidateReference(reference);
+        string hostId = await GetHostIdAsync(token).ConfigureAwait(false);
+        return await WithRegistrationAsync(reference, (key, ct) => AuthorizeAsync(key, hostId, ct), token).ConfigureAwait(false);
+    }
 
     internal Task<bool> SignOutAsync(string reference, CancellationToken token) =>
         WithRegistrationAsync(reference, RevokeAsync, token);
 
-    internal Task<string> GetAccessTokenAsync(string reference, CancellationToken token) =>
-        WithRegistrationAsync(reference, GetOrRefreshAsync, token);
+    /// <summary>Shares a catalogue across clients with the same registration and access token.</summary>
+    internal async Task<(string Access, ModelCatalogue Catalogue)> GetCatalogueAsync(string reference, bool refresh,
+        Func<string, CancellationToken, Task<ModelCatalogue>> readCatalogue, CancellationToken token)
+    {
+        CatalogueSlot slot = _catalogues.GetOrAdd(reference, static _ => new CatalogueSlot());
+        await slot.Gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            string access = await WithRegistrationAsync(reference, GetOrRefreshAsync, token).ConfigureAwait(false);
+            byte[] fingerprint = SHA256.HashData(Encoding.UTF8.GetBytes(access));
+            if (!refresh && slot.Snapshot is { } cached &&
+                Stopwatch.GetElapsedTime(cached.FetchedAt) < CatalogueLifetime &&
+                CryptographicOperations.FixedTimeEquals(fingerprint, cached.TokenFingerprint))
+                return (access, cached.Catalogue);
+
+            slot.Snapshot = null;
+            ModelCatalogue catalogue = await readCatalogue(access, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            slot.Snapshot = new(fingerprint, catalogue, Stopwatch.GetTimestamp());
+            return (access, catalogue);
+        }
+        finally
+        {
+            slot.Gate.Release();
+        }
+    }
 
     /// <summary>Clears the rejected credentials if the protected record still has the access token used by the request.</summary>
     internal Task InvalidateRejectedAccessTokenAsync(string reference, string rejectedToken, CancellationToken token) =>
@@ -43,9 +76,8 @@ internal sealed class ChatGptAccountSession
             return Task.FromResult(matches);
         }, token);
 
-    private async Task<ChatGptAccountStatus> AuthorizeAsync(string key, CancellationToken token)
+    private async Task<ChatGptAccountStatus> AuthorizeAsync(string key, string hostId, CancellationToken token)
     {
-        string hostId = await GetHostIdAsync(token).ConfigureAwait(false);
         JsonObject record = Read(key);
         string? clientId = (string?)record["client_id"];
         string state = ChatGptOAuthProtocol.RandomValue();
@@ -90,6 +122,7 @@ internal sealed class ChatGptAccountSession
             record["host_id"] = hostId;
             deadline.Token.ThrowIfCancellationRequested();
             Write(key, record);
+            _catalogues.TryRemove(key, out _);
             return Status(record);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
@@ -189,8 +222,7 @@ internal sealed class ChatGptAccountSession
 
     private async Task<T> WithRegistrationAsync<T>(string reference, Func<string, CancellationToken, Task<T>> action, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(reference) || reference.Any(char.IsControl))
-            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Specify an opaque ChatGPT account reference.");
+        ValidateReference(reference);
 
         try
         {
@@ -206,11 +238,21 @@ internal sealed class ChatGptAccountSession
         }
     }
 
+    private static void ValidateReference(string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference) || reference.Any(char.IsControl))
+            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Specify an opaque ChatGPT account reference.");
+    }
+
     private Task<string> GetHostIdAsync(CancellationToken token) => UseVaultLeaseAsync(null, () =>
     {
         JsonObject host = Read(null);
-        if ((string?)host["host_id"] is { } previous)
-            return Task.FromResult(previous);
+        if (host["host_id"] is { } stored)
+        {
+            if (stored is JsonValue value && value.TryGetValue<string>(out string? previous) && previous is not null)
+                return Task.FromResult(previous);
+            throw new OdAiException(OdAiErrorKind.AccessDenied, "ChatGPT authorization could not be verified. Sign in again from the application.");
+        }
 
         string id = "urn:uuid:" + Guid.NewGuid();
         Write(null, new JsonObject { ["host_id"] = id });
@@ -295,6 +337,7 @@ internal sealed class ChatGptAccountSession
 
     private void RemoveCredentials(string reference, JsonObject record)
     {
+        _catalogues.TryRemove(reference, out _);
         ClearTokens(record);
         try
         {
@@ -310,6 +353,14 @@ internal sealed class ChatGptAccountSession
             throw;
         }
     }
+
+    private sealed class CatalogueSlot
+    {
+        internal SemaphoreSlim Gate { get; } = new(1, 1);
+        internal CatalogueSnapshot? Snapshot { get; set; }
+    }
+
+    private sealed record CatalogueSnapshot(byte[] TokenFingerprint, ModelCatalogue Catalogue, long FetchedAt);
 
     private HttpClient CreateClient() => new(_handlerFactory()) { Timeout = TimeSpan.FromSeconds(60) };
 

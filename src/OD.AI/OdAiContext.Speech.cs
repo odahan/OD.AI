@@ -31,10 +31,7 @@ public sealed partial class OdAiContext
     /// <summary>Reports documented speech route support without probing model, voice, or account access.</summary>
     public Task<CapabilityAssessment> GetSpeechCapabilityAsync(ChatTarget target, CancellationToken cancellationToken = default) =>
         RunAsync(OdAiOperation.CheckSpeechCapabilities, _ => Task.FromResult(
-            ResolveProviderTarget(target).Provider == ChatProvider.ElevenLabs
-                ? new CapabilityAssessment(CapabilityStatus.Supported, "ElevenLabs documents transcription and synthesis routes. Model and voice access are not probed.")
-                : new CapabilityAssessment(CapabilityStatus.Unsupported, "The selected provider has no OD.AI speech adapter.")),
-            cancellationToken);
+            ProviderCapabilities.For(ResolveProviderTarget(target).Provider).Speech), cancellationToken);
 
     private Task<T> AcquireSpeechFromStoreAsync<T>(string alias, Func<ResolvedTarget, T> acquire, CancellationToken cancellationToken) =>
         RunAsync(OdAiOperation.AcquireSpeechClient, async token =>

@@ -9,8 +9,7 @@ internal static class ElevenLabsSpeech
     internal static ProviderHttpClient CreateTransport(ResolvedTarget target, Func<HttpMessageHandler> handlerFactory,
         OdAiCredentialResolver? resolver, EventPump? events, string path, OdAiOperation operation)
     {
-        if (target.Provider != ChatProvider.ElevenLabs)
-            throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "The selected provider has no OD.AI speech adapter.");
+        ProviderCapabilities.RequireRoute(ProviderCapabilities.For(target.Provider).Speech);
 
         return new ProviderHttpClient(target, handlerFactory, resolver, events, path, operation, OdAiOperation.ReleaseSpeechClient);
     }

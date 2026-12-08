@@ -21,10 +21,8 @@ public sealed partial class OdAiContext
 
     /// <summary>Reports documented route support without probing account access or the selected model.</summary>
     public Task<CapabilityAssessment> GetRerankCapabilityAsync(ChatTarget target, CancellationToken cancellationToken = default) =>
-        RunAsync(OdAiOperation.CheckRerankCapability, _ => Task.FromResult(ResolveProviderTarget(target).Provider == ChatProvider.Cohere
-            ? new CapabilityAssessment(CapabilityStatus.Supported, "Cohere documents Rerank v2. Model and account access are not probed.")
-            : new CapabilityAssessment(CapabilityStatus.Unsupported, "The selected provider has no OD.AI reranking adapter.")),
-            cancellationToken);
+        RunAsync(OdAiOperation.CheckRerankCapability, _ => Task.FromResult(
+            ProviderCapabilities.For(ResolveProviderTarget(target).Provider).Rerank), cancellationToken);
 
     private RerankClient AcquireReranker(ResolvedTarget target) => new(target, _handlerFactory, _credentialResolver, _events);
 }

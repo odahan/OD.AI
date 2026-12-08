@@ -38,4 +38,4 @@ The product must remain simple to integrate, asynchronous for its operations, us
 | MAF | Microsoft Agent Framework, used by some hosts. |
 | Residence | Presence of a model in the engine's memory. |
 
-The overall definition and trajectory are found in the [consolidated specification](Docs/OD.AI-Specification-v0.2.md).
+The [historical v0.2 design baseline](Docs/OD.AI-Specification-v0.2.md) records the project's initial direction. See the [developer guide](Docs/DeveloperGuide.html) for the released API and the [project status](STATUS.md) for current work and release records.

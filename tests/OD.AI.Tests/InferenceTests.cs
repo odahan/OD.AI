@@ -50,6 +50,46 @@ public sealed class InferenceTests
         Assert.Null(OllamaGenerationMetrics.From(await client.GetResponseAsync(TestServer.Messages)));
     }
 
+    [Theory]
+    [InlineData(2147483648L, 2147483651L)]
+    [InlineData(long.MaxValue, null)]
+    public async Task Ollama_preserves_long_usage_counts_without_overflowing_the_total(long input, long? total)
+    {
+        string payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            done = true,
+            message = new { role = "assistant", content = "Hello" },
+            prompt_eval_count = input,
+            eval_count = 3
+        });
+        var server = new TestServer { Reply = (_, _) => Task.FromResult(TestServer.Json(payload)) };
+        await using var context = await server.OpenAsync();
+        using IChatClient client = await context.CreateChatClientAsync(Target);
+
+        ChatResponse response = await client.GetResponseAsync(TestServer.Messages);
+        Assert.Equal(input, response.Usage!.InputTokenCount);
+        Assert.Equal(3, response.Usage.OutputTokenCount);
+        Assert.Equal(total, response.Usage.TotalTokenCount);
+        Assert.Equal(input, OllamaGenerationMetrics.From(response)!.InputTokens);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ollama_rejects_unsupported_tool_options_before_sending(bool allowMultipleToolCalls)
+    {
+        var options = allowMultipleToolCalls
+            ? new ChatOptions { AllowMultipleToolCalls = true }
+            : new ChatOptions { ToolMode = ChatToolMode.Auto };
+        var server = new TestServer();
+        await using var context = await server.OpenAsync();
+        using IChatClient client = await context.CreateChatClientAsync(Target);
+
+        var error = await Assert.ThrowsAsync<OdAiException>(() => client.GetResponseAsync(TestServer.Messages, options));
+        Assert.Equal(OdAiErrorKind.InvalidConfiguration, error.Kind);
+        Assert.Empty(server.Requests);
+    }
+
     [Fact]
     public async Task Real_loopback_stream_preserves_fragmented_utf8()
     {

@@ -61,6 +61,35 @@ public sealed class ImageGenerationTests
         Assert.False(body.TryGetProperty("response_format", out _));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Image_limit_counts_the_json_body_with_its_base64_data(int bytesOverLimit)
+    {
+        byte[] image = ReadFixture("png");
+        string payload = ImageResponse(image);
+        using var body = new PausedStream(payload, "");
+        body.Continue.SetResult();
+        var server = new TestServer { Reply = (_, _) => Task.FromResult(TestServer.Stream(body)) };
+        await using var context = await server.OpenAsync(new OdAiOptions
+        {
+            CredentialResolver = (reference, _) => TestKey(reference),
+            MaxResponseBytes = System.Text.Encoding.UTF8.GetByteCount(payload) - bytesOverLimit
+        });
+        await using var client = await context.CreateImageGenerationClientAsync(Target);
+
+        if (bytesOverLimit == 0)
+        {
+            Assert.Equal(image, (await client.GenerateAsync(Prompt)).Bytes.ToArray());
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<OdAiException>(() => client.GenerateAsync(Prompt));
+            Assert.Equal(OdAiErrorKind.InvalidResponse, error.Kind);
+            Assert.Contains("size limit", error.Message);
+        }
+    }
+
     [Fact]
     public async Task Memory_and_persisted_aliases_resolve_separate_credentials()
     {

@@ -193,19 +193,49 @@ public sealed class LmStudioAdministrationTests
         Assert.Equal(new Uri(Native, "models"), Assert.Single(server.Requests).Uri);
     }
 
-    [Fact]
-    public async Task An_unobservable_load_preserves_the_acknowledged_instance_id()
+    [Theory]
+    [InlineData(HttpStatusCode.OK, OdAiErrorKind.InvalidResponse)]
+    [InlineData(HttpStatusCode.Forbidden, OdAiErrorKind.AccessDenied)]
+    [InlineData(null, OdAiErrorKind.Transport)]
+    public async Task An_unobservable_load_preserves_the_acknowledged_instance_id(
+        HttpStatusCode? observationStatus, OdAiErrorKind expected)
     {
         int reads = 0;
-        var server = new TestServer { Reply = (request, _) => Task.FromResult(request.Method == HttpMethod.Post
-            ? TestServer.Json(LoadAcknowledgement)
-            : TestServer.Json(Interlocked.Increment(ref reads) == 1 ? Idle : "invalid json")) };
+        var server = new TestServer { Reply = (request, _) =>
+        {
+            if (request.Method == HttpMethod.Post)
+                return Task.FromResult(TestServer.Json(LoadAcknowledgement));
+            if (Interlocked.Increment(ref reads) == 1)
+                return Task.FromResult(TestServer.Json(Idle));
+            return observationStatus is { } status
+                ? Task.FromResult(TestServer.Json("invalid json", status))
+                : Task.FromException<HttpResponseMessage>(new HttpRequestException("Fixture observation disconnected."));
+        }};
         await using var context = await server.OpenAsync();
         await using var client = await context.CreateLmStudioModelAdministratorAsync(Native, (_, _) => ValueTask.FromResult(true));
         LmStudioResidenceResult loaded = await client.LoadAsync(Model);
         Assert.Equal("fixture-2", loaded.InstanceId);
+        Assert.Equal(new LmStudioLoadOptions(512, null, false), loaded.AppliedSettings);
         Assert.Null(loaded.DesiredStateObserved);
-        Assert.Equal(OdAiErrorKind.InvalidResponse, loaded.ObservationError);
+        Assert.Equal(expected, loaded.ObservationError);
+        Assert.Single(server.Requests, request => request.Method == HttpMethod.Post);
+        Assert.Equal(2, reads);
+    }
+
+    [Theory]
+    [InlineData(false, OdAiErrorKind.InvalidConfiguration)]
+    [InlineData(true, OdAiErrorKind.CapabilityUnsupported)]
+    public async Task Model_specific_load_limits_are_checked_before_sending_a_mutation(bool mlx, OdAiErrorKind expected)
+    {
+        string inventory = mlx ? Idle.Replace("gguf", "mlx", StringComparison.Ordinal) : Idle;
+        var server = new TestServer { Reply = (_, _) => Task.FromResult(TestServer.Json(inventory)) };
+        await using var context = await server.OpenAsync();
+        await using var client = await context.CreateLmStudioModelAdministratorAsync(Native, (_, _) => ValueTask.FromResult(true));
+        var options = mlx ? new LmStudioLoadOptions(EvalBatchSize: 64) : new LmStudioLoadOptions(ContextLength: 4097);
+
+        var error = await Assert.ThrowsAsync<OdAiException>(() => client.LoadAsync(Model, options));
+        Assert.Equal(expected, error.Kind);
+        Assert.Equal(HttpMethod.Get, Assert.Single(server.Requests).Method);
     }
 
     [Fact]

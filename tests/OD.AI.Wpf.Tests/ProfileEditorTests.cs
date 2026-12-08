@@ -14,22 +14,28 @@ namespace OD.AI.Wpf.Tests;
 /// <summary>Exercises the editor on a WPF dispatcher with a controlled provider.</summary>
 public sealed class ProfileEditorTests
 {
-    [Fact]
-    public Task Editor_uses_api_key_authentication_for_a_claude_profile() => RunOnDispatcherAsync(async () =>
+    [Theory]
+    [InlineData(ChatProvider.Claude)]
+    [InlineData(ChatProvider.TypeSafe)]
+    [InlineData(ChatProvider.Cohere)]
+    [InlineData(ChatProvider.ElevenLabs)]
+    public Task Editor_uses_api_key_authentication_for_key_only_providers(ChatProvider provider) => RunOnDispatcherAsync(async () =>
     {
         var store = new ControlledStore();
         await using var context = await OdAi.OpenAsync(new OdAiOptions { ProfileStore = store });
-        var editor = new ChatProfileEditorViewModel(context, [ChatProvider.Claude])
+        var editor = new ChatProfileEditorViewModel(context, [ChatProvider.Ollama, provider])
         {
-            Alias = "claude",
-            Model = "claude-sonnet-5-5",
+            Provider = provider,
+            Alias = "fixture",
+            Model = "fixture",
             CredentialReference = "fixture-key"
         };
         Assert.Equal(ChatAuthentication.ApiKey, editor.Authentication);
+        Assert.Equal(ChatAuthentication.ApiKey, Assert.Single(editor.Authentications));
         await editor.SaveCommand.ExecuteAsync(null);
         Assert.False(editor.HasError, editor.Status);
         ChatTarget saved = store.Saved!.Target;
-        Assert.Equal(ChatProvider.Claude, saved.Provider);
+        Assert.Equal(provider, saved.Provider);
         Assert.Equal(ChatAuthentication.ApiKey, saved.Authentication);
         Assert.Equal("fixture-key", saved.CredentialReference);
     });
@@ -44,6 +50,29 @@ public sealed class ProfileEditorTests
         Assert.Equal(new[] { ChatProvider.Ollama, ChatProvider.OpenAi, ChatProvider.OpenAiCompatible }, editor.Providers);
         Assert.DoesNotContain(ChatAuthentication.AccountSession, editor.Authentications);
     }
+
+    [Fact]
+    public Task Editor_rejects_a_stored_provider_outside_its_allowed_list_without_replacing_the_form() => RunOnDispatcherAsync(async () =>
+    {
+        var store = new ControlledStore();
+        await using var context = await OdAi.OpenAsync(new OdAiOptions { ProfileStore = store });
+        await context.SaveProfileAsync("remote", new ChatTarget(ChatProvider.OpenAiCompatible, "remote-model")
+        {
+            Endpoint = new Uri("https://fixture.invalid/v1/")
+        });
+        var editor = new ChatProfileEditorViewModel(context, [ChatProvider.Ollama])
+        {
+            Alias = "remote",
+            Model = "local-model"
+        };
+
+        await editor.LoadCommand.ExecuteAsync(null);
+
+        Assert.True(editor.HasError);
+        Assert.Equal("This profile uses a provider disabled by the application.", editor.Status);
+        Assert.Equal(ChatProvider.Ollama, editor.Provider);
+        Assert.Equal("local-model", editor.Model);
+    });
 
     [Fact]
     public Task Editor_validates_and_stores_a_typed_model_without_network_access() => RunOnDispatcherAsync(async () =>

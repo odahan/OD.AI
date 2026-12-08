@@ -25,7 +25,7 @@ public sealed class JsonChatProfileStore(string path) : IChatProfileStore
     {
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         ValidateAlias(alias);
-        var records = await ReadAsync(Path.GetFullPath(path), cancellationToken).ConfigureAwait(false);
+        var records = await ReadAsync(ResolvePath(), cancellationToken).ConfigureAwait(false);
         return records.TryGetValue(alias, out Record? record) ? record.ToProfile() : null;
     }
 
@@ -35,14 +35,13 @@ public sealed class JsonChatProfileStore(string path) : IChatProfileStore
     {
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         ValidateAlias(alias);
-        ArgumentNullException.ThrowIfNull(target);
         if (expectedRevision is <= 0 or long.MaxValue)
             throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "The expected profile revision is invalid.");
         cancellationToken.ThrowIfCancellationRequested();
 
         ResolvedTarget validated = ResolvedTarget.Create(target, allowPrivateHttp: true, allowPrivateHttpHostNames: true);
         var options = Settings.From(validated.Defaults);
-        string destination = Path.GetFullPath(path);
+        string destination = ResolvePath();
         var newProfile = new Record(alias, checked((expectedRevision ?? 0) + 1), target.Provider, target.Model,
             target.Endpoint?.OriginalString, target.Authentication, target.CredentialReference, target.RequestTimeout.Ticks, options);
 
@@ -146,6 +145,18 @@ public sealed class JsonChatProfileStore(string path) : IChatProfileStore
         }
     }
 
+    private string ResolvePath()
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new OdAiException(OdAiErrorKind.InvalidConfiguration, "Choose a valid path for the persistent profile file.");
+        }
+    }
+
     private static void ValidateAlias(string alias)
     {
         if (!ValidAlias(alias))
@@ -160,8 +171,9 @@ public sealed class JsonChatProfileStore(string path) : IChatProfileStore
 
     private sealed record Document(int SchemaVersion, Record[] Profiles);
 
-    private sealed record Record(string Alias, long Revision, ChatProvider Provider, string Model, string? Endpoint,
-        ChatAuthentication Authentication, string? CredentialReference, long TimeoutTicks, Settings? Defaults)
+    private sealed record Record(string Alias, long Revision, [property: JsonRequired] ChatProvider Provider,
+        string Model, string? Endpoint, [property: JsonRequired] ChatAuthentication Authentication,
+        string? CredentialReference, long TimeoutTicks, Settings? Defaults)
     {
         internal ChatProfile ToProfile() => new(Alias, Revision, new ChatTarget(Provider, Model)
         {

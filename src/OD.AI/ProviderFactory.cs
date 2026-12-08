@@ -14,12 +14,7 @@ internal static class ProviderFactory
     internal static IProviderTransport CreateTransport(ResolvedTarget target, Func<HttpMessageHandler> handlerFactory,
         OdAiCredentialResolver? resolver, ChatGptAccountSession? chatGptAccount = null)
     {
-        if (target.Provider == ChatProvider.TypeSafe)
-            throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "TypeSafe is available through the decision client.");
-        if (target.Provider == ChatProvider.Cohere)
-            throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "Cohere is available through the reranking client.");
-        if (target.Provider == ChatProvider.ElevenLabs)
-            throw new OdAiException(OdAiErrorKind.CapabilityUnsupported, "ElevenLabs is available through the speech clients.");
+        ProviderCapabilities.RequireRoute(ProviderCapabilities.For(target.Provider).Chat);
 
         if (target.Provider == ChatProvider.ChatGptAccount)
         {
@@ -42,15 +37,18 @@ internal static class ProviderFactory
         };
     }
 
-    internal static Func<HttpMessageHandler> PinPrivateHttp(ResolvedTarget target, Func<HttpMessageHandler> handlerFactory)
+    internal static Func<HttpMessageHandler> PinPrivateHttp(ResolvedTarget target, Func<HttpMessageHandler> handlerFactory,
+        Func<string, CancellationToken, Task<IPAddress[]>>? resolveAddresses = null)
     {
         if (target.Endpoint.Scheme == Uri.UriSchemeHttp && target.Endpoint.HostNameType == UriHostNameType.Dns)
         {
             return () =>
             {
                 HttpMessageHandler handler = handlerFactory();
-                if (handler is SocketsHttpHandler sockets)
-                    sockets.ConnectCallback = ConnectToPrivateAddressAsync;
+                HttpMessageHandler primary = handler is ResponseLimitHandler limit ? limit.InnerHandler! : handler;
+                if (primary is SocketsHttpHandler sockets)
+                    sockets.ConnectCallback = (context, token) =>
+                        ConnectToPrivateAddressAsync(context, resolveAddresses ?? Dns.GetHostAddressesAsync, token);
                 return handler;
             };
         }
@@ -59,9 +57,9 @@ internal static class ProviderFactory
     }
 
     private static async ValueTask<Stream> ConnectToPrivateAddressAsync(SocketsHttpConnectionContext context,
-        CancellationToken token)
+        Func<string, CancellationToken, Task<IPAddress[]>> resolveAddresses, CancellationToken token)
     {
-        IPAddress[] addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, token).ConfigureAwait(false);
+        IPAddress[] addresses = await resolveAddresses(context.DnsEndPoint.Host, token).ConfigureAwait(false);
         IPAddress[] permitted = addresses.Where(address => IPAddress.IsLoopback(address) || ResolvedTarget.IsPrivate(address)).ToArray();
         if (permitted.Length == 0 || permitted.Length != addresses.Length)
             throw new HttpRequestException("The configured HTTP host did not resolve exclusively to private addresses.");
@@ -86,6 +84,9 @@ internal static class ProviderFactory
         UseProxy = false
     };
 
+    internal static HttpMessageHandler CreateBoundedHandler() =>
+        new ResponseLimitHandler(CreateHandler(), ResponseLimitHandler.DefaultMaxBytes);
+
     internal static string Name(ChatProvider provider) => provider switch
     {
         ChatProvider.Ollama => "ollama",
@@ -101,25 +102,9 @@ internal static class ProviderFactory
     internal static ChatCapabilities Describe(ResolvedTarget target)
     {
         ChatProvider provider = target.Provider;
+        CapabilityAssessment declared = ProviderCapabilities.For(provider).Chat;
         if (provider == ChatProvider.Claude)
-            return ClaudeRequest.Describe(target.Model);
-        var declared = provider switch
-        {
-            ChatProvider.Ollama => new CapabilityAssessment(CapabilityStatus.Supported,
-                "Native Ollama protocol and OD.AI adapter. Model-specific behavior still depends on the server."),
-            ChatProvider.OpenAi => new CapabilityAssessment(CapabilityStatus.Supported,
-                "Official OpenAI Chat Completions and Models protocol. Applies to the route, not every model."),
-            ChatProvider.ChatGptAccount => new CapabilityAssessment(CapabilityStatus.Supported,
-                "Official ChatGPT account catalogue and Responses streaming. Access depends on account permissions."),
-            ChatProvider.TypeSafe => new CapabilityAssessment(CapabilityStatus.Unsupported,
-                "TypeSafe is available through the decision client."),
-            ChatProvider.Cohere => new CapabilityAssessment(CapabilityStatus.Unsupported,
-                "Cohere is available through the reranking client."),
-            ChatProvider.ElevenLabs => new CapabilityAssessment(CapabilityStatus.Unsupported,
-                "ElevenLabs is available through the speech clients."),
-            _ => new CapabilityAssessment(CapabilityStatus.Unknown,
-                "OpenAI-compatible base route configured by the host. No request has established endpoint support.")
-        };
+            return ClaudeRequest.Describe(target.Model, declared);
 
         bool extended = OpenAiExtendedChat.Supports(target);
         var outsideScope = new CapabilityAssessment(CapabilityStatus.Unsupported, "OD.AI has no advanced chat contract for the selected target.");
@@ -127,10 +112,10 @@ internal static class ProviderFactory
             ? new CapabilityAssessment(CapabilityStatus.Supported, "OpenAI Chat Completions on the qualified model supports complete responses for this capability.")
             : outsideScope;
         var modelDependent = new CapabilityAssessment(CapabilityStatus.Unknown, "Temperature depends on the selected model and endpoint.");
-        var temperature = provider switch
+        var temperature = (declared.Status, provider) switch
         {
-            ChatProvider.TypeSafe or ChatProvider.Cohere or ChatProvider.ElevenLabs => declared,
-            ChatProvider.ChatGptAccount => new CapabilityAssessment(CapabilityStatus.Unsupported,
+            (CapabilityStatus.Unsupported, _) => declared,
+            (_, ChatProvider.ChatGptAccount) => new CapabilityAssessment(CapabilityStatus.Unsupported,
                 "ChatGPT account requests do not accept temperature."),
             _ => modelDependent
         };
