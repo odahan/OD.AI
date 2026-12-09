@@ -854,3 +854,13 @@ Operation: Qualified OD.AI and OD.AI.Wpf 1.0.4, created release commit `606450ec
 Outcome: Applied. The remote tag resolves to the release commit.
 
 Summary: The Release build had zero warnings and errors. All 315 tests and 17 sample checks passed, and both packages ran in isolated consumers installed from a local feed. Combined coverage reached 91.6% of lines and 75.7% of branches. [Release notes](RELEASE-NOTES.md) · [GitHub tag V104](https://github.com/odahan/OD.AI/tree/V104) · [Local coverage report](artifacts/lot-023/v104/coverage/report/index.html).
+
+## 2026-12-09T12:33:04 — OD.AI 1.0.4 NuGet.org distribution verified
+
+Actor: Codex
+
+Operation: Published the two 1.0.4 packages to NuGet.org under the owner's authorization and verified both from the public feed.
+
+Outcome: Applied. Both packages are publicly indexed and restore successfully.
+
+Summary: Isolated core and WPF consumers built and ran after restoring from NuGet.org. Both package manifests identify the V104 commit `606450ec0d7c7f318f391e9995d7bd0f92b07267`, and the restored assembly hashes match the submitted packages. [OD.AI 1.0.4](https://www.nuget.org/packages/OD.AI/1.0.4) · [OD.AI.Wpf 1.0.4](https://www.nuget.org/packages/OD.AI.Wpf/1.0.4).

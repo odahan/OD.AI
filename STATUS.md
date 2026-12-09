@@ -28,7 +28,7 @@
 
 ## Release tracking
 
-LOT-023 remains active for the 1.0.x release follow-up. The latest verified GitHub source release is **1.0.4** (`V104`, commit `606450e`). The latest recorded NuGet.org distribution is **1.0.3**. The 1.0.4 packages were qualified locally as part of the source release. [Patch release qualifications](Specs/023-release-1.0.0/CANDIDATE-023.md#subsequent-patch-releases) · [GitHub tag V104](https://github.com/odahan/OD.AI/tree/V104).
+LOT-023 remains active for the 1.0.x release follow-up. Version **1.0.4** is verified on GitHub and NuGet.org. Both public packages were restored and exercised in isolated consumers and their assemblies match the submitted `V104` build. [Patch release qualifications](Specs/023-release-1.0.0/CANDIDATE-023.md#subsequent-patch-releases) · [GitHub tag V104](https://github.com/odahan/OD.AI/tree/V104) · [OD.AI 1.0.4](https://www.nuget.org/packages/OD.AI/1.0.4) · [OD.AI.Wpf 1.0.4](https://www.nuget.org/packages/OD.AI.Wpf/1.0.4).
 
 Update this section after each publication using the [release record checklist](Specs/023-release-1.0.0/CANDIDATE-023.md#release-record-checklist).
 
